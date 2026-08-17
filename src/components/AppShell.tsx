@@ -12,7 +12,6 @@ import {
   Truck,
   Tags,
   Boxes,
-  ShieldCheck,
   Lock,
   FileSignature,
   ReceiptText,
