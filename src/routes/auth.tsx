@@ -57,7 +57,7 @@ function AuthPage() {
 
   const signUp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password.length < 8) return toast.error("Use uma senha com pelo menos 8 caracteres.");
+    if (password.length < 8) { toast.error("Use uma senha com pelo menos 8 caracteres."); return; }
     setBusy(true);
     const { error } = await supabase.auth.signUp({
       email: email.trim(),
@@ -68,7 +68,7 @@ function AuthPage() {
       },
     });
     setBusy(false);
-    if (error) { toast.error(error.message);
+    if (error) { toast.error(error.message); return; }
     setSent(true);
     toast.success("Enviamos um link de confirmação para o seu e-mail.");
   };
@@ -77,17 +77,17 @@ function AuthPage() {
     const result = await lovable.auth.signInWithOAuth("google", {
       redirect_uri: window.location.origin,
     });
-    if (result.error) return toast.error("Não foi possível entrar com o Google.");
+    if (result.error) { toast.error("Não foi possível entrar com o Google."); return; }
     if (result.redirected) return;
     void navigate({ to: "/", replace: true });
   };
 
   const forgot = async () => {
-    if (!email.trim()) return toast.error("Informe o e-mail para receber o link.");
+    if (!email.trim()) { toast.error("Informe o e-mail para receber o link."); return; }
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
       redirectTo: `${window.location.origin}/reset-password`,
     });
-    if (error) { toast.error(error.message);
+    if (error) { toast.error(error.message); return; }
     toast.success("Link de redefinição enviado.");
   };
 
