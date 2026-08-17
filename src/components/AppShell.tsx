@@ -340,8 +340,6 @@ export function AppShell({
               </div>
             </div>
           </div>
-          <nav className="flex gap-1 overflow-x-auto border-t border-border px-2 py-1 lg:hidden">
-          </nav>
           <div className="flex items-center justify-between gap-2 border-t border-border px-4 py-2 sm:hidden">
             <span className="min-w-0 truncate text-[11px] text-muted-foreground">
               {accountEmail || fullName}
@@ -354,7 +352,7 @@ export function AppShell({
               <LogOut className="size-3" /> Sair
             </button>
           </div>
-          <nav className="hidden">
+          <nav className="flex gap-1 overflow-x-auto border-t border-border px-2 py-1 lg:hidden">
             {visibleNav.map((item) => (
               <Link
                 key={item.to}
