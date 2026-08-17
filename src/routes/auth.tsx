@@ -68,7 +68,7 @@ function AuthPage() {
       },
     });
     setBusy(false);
-    if (error) return toast.error(error.message);
+    if (error) { toast.error(error.message);
     setSent(true);
     toast.success("Enviamos um link de confirmação para o seu e-mail.");
   };
@@ -87,7 +87,7 @@ function AuthPage() {
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
       redirectTo: `${window.location.origin}/reset-password`,
     });
-    if (error) return toast.error(error.message);
+    if (error) { toast.error(error.message);
     toast.success("Link de redefinição enviado.");
   };
 

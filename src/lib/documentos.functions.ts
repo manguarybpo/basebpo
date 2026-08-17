@@ -23,6 +23,39 @@ const SYSTEM_EXTRATO = `Você lê extratos bancários brasileiros. Devolva SOMEN
 {"banco":"","conta":"","periodo":"","saldo":0,"transacoes":[{"data":"AAAA-MM-DD","descricao":"","documento":"","valor":0}]}
 Saídas com valor negativo e entradas positivas. Máximo de 200 transações.`;
 
+const DocOut = z.object({
+  tipo: z.string().default("outro"),
+  emissor: z.string().default(""),
+  documento: z.string().default(""),
+  valor: z.coerce.number().default(0),
+  vencimento: z.string().default(""),
+  emissao: z.string().default(""),
+  competencia: z.string().default(""),
+  linhaDigitavel: z.string().default(""),
+  categoria: z.string().default("Fornecedor"),
+  resumo: z.string().default(""),
+  confianca: z.coerce.number().default(0),
+});
+export type DocumentoIA = z.infer<typeof DocOut>;
+
+const ExtratoOut = z.object({
+  banco: z.string().default(""),
+  conta: z.string().default(""),
+  periodo: z.string().default(""),
+  saldo: z.coerce.number().default(0),
+  transacoes: z
+    .array(
+      z.object({
+        data: z.string().default(""),
+        descricao: z.string().default(""),
+        documento: z.string().default(""),
+        valor: z.coerce.number().default(0),
+      }),
+    )
+    .default([]),
+});
+export type ExtratoIA = z.infer<typeof ExtratoOut>;
+
 function block(input: z.infer<typeof FileInput>) {
   return input.mime.startsWith("image/")
     ? { type: "image_url" as const, image_url: { url: input.dataUrl } }
@@ -38,7 +71,7 @@ export const analisarDocumento = createServerFn({ method: "POST" })
       { type: "text", text: `Arquivo: ${data.name}. Extraia os dados para pagamento.` },
       block(data),
     ]);
-    return out;
+    return DocOut.parse(out);
   });
 
 export const lerExtratoPdf = createServerFn({ method: "POST" })
@@ -46,10 +79,11 @@ export const lerExtratoPdf = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => FileInput.parse(input))
   .handler(async ({ data }) => {
     const { askGatewayJson } = await import("./documentos.server");
-    return await askGatewayJson(SYSTEM_EXTRATO, [
+    const out = await askGatewayJson(SYSTEM_EXTRATO, [
       { type: "text", text: `Extrato: ${data.name}. Liste todas as transações.` },
       block(data),
     ]);
+    return ExtratoOut.parse(out);
   });
 
 export const lerExtratoOfx = createServerFn({ method: "POST" })
@@ -57,5 +91,5 @@ export const lerExtratoOfx = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => TextInput.parse(input))
   .handler(async ({ data }) => {
     const { parseOfx } = await import("./documentos.server");
-    return parseOfx(data.text);
+    return ExtratoOut.parse(parseOfx(data.text));
   });
