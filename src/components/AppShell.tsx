@@ -21,6 +21,9 @@ import {
   ClipboardList,
   Layers,
   Repeat,
+  SlidersHorizontal,
+  Sun,
+  Moon,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useActiveClient } from "@/context/client-context";
@@ -38,6 +41,7 @@ import { Badge } from "@/components/ui/badge";
 import { useSession } from "@/context/session-context";
 import { moduleByPath, roleLabel, type ModuleId } from "@/lib/roles";
 import { ClientPicker } from "@/components/ClientPicker";
+import { useTheme } from "@/context/theme-context";
 
 type NavItem = {
   to: string;
@@ -84,6 +88,12 @@ const navGroups: { label: string; items: NavItem[] }[] = [
       { to: "/centros-de-custo", label: "Centros de Custo", icon: Boxes, module: "centros" },
     ],
   },
+  {
+    label: "Administração",
+    items: [
+      { to: "/permissoes", label: "Permissões de acesso", icon: SlidersHorizontal, module: "permissoes" },
+    ],
+  },
 ];
 
 const kindLabel: Record<string, string> = { PF: "Pessoa Física", PJ: "Pessoa Jurídica", RURAL: "Produtor Rural" };
@@ -102,6 +112,7 @@ export function AppShell({
   const { client, clients, setClientId, chosen, clearClient, segment, setSegment, scope, setScope } =
     useActiveClient();
   const { user, users, setUserId, can } = useSession();
+  const { theme, toggleTheme } = useTheme();
   const pathname = useRouterState({ select: (st) => st.location.pathname });
   const currentModule = moduleByPath[pathname];
   const allowed = !currentModule || can(currentModule);
@@ -240,6 +251,15 @@ export function AppShell({
                   <Repeat className="size-3.5" /> Trocar cliente
                 </button>
               )}
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="rounded-md border border-border p-2 text-muted-foreground transition-colors hover:text-foreground"
+                aria-label={theme === "dark" ? "Ativar tema claro" : "Ativar tema escuro"}
+                title={theme === "dark" ? "Tema claro" : "Tema escuro"}
+              >
+                {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
+              </button>
               <button
                 type="button"
                 className="relative rounded-md border border-border p-2 text-muted-foreground transition-colors hover:text-foreground"

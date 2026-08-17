@@ -23,6 +23,7 @@ import { Route as FornecedoresRouteImport } from './routes/fornecedores'
 import { Route as LancamentosRouteImport } from './routes/lancamentos'
 import { Route as NotasFiscaisRouteImport } from './routes/notas-fiscais'
 import { Route as ObrigacoesRouteImport } from './routes/obrigacoes'
+import { Route as PermissoesRouteImport } from './routes/permissoes'
 import { Route as SafrasRouteImport } from './routes/safras'
 
 const IndexRoute = IndexRouteImport.update({
@@ -95,6 +96,11 @@ const ObrigacoesRoute = ObrigacoesRouteImport.update({
   path: '/obrigacoes',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PermissoesRoute = PermissoesRouteImport.update({
+  id: '/permissoes',
+  path: '/permissoes',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SafrasRoute = SafrasRouteImport.update({
   id: '/safras',
   path: '/safras',
@@ -116,6 +122,7 @@ export interface FileRoutesByFullPath {
   '/lancamentos': typeof LancamentosRoute
   '/notas-fiscais': typeof NotasFiscaisRoute
   '/obrigacoes': typeof ObrigacoesRoute
+  '/permissoes': typeof PermissoesRoute
   '/safras': typeof SafrasRoute
 }
 export interface FileRoutesByTo {
@@ -133,6 +140,7 @@ export interface FileRoutesByTo {
   '/lancamentos': typeof LancamentosRoute
   '/notas-fiscais': typeof NotasFiscaisRoute
   '/obrigacoes': typeof ObrigacoesRoute
+  '/permissoes': typeof PermissoesRoute
   '/safras': typeof SafrasRoute
 }
 export interface FileRoutesById {
@@ -151,6 +159,7 @@ export interface FileRoutesById {
   '/lancamentos': typeof LancamentosRoute
   '/notas-fiscais': typeof NotasFiscaisRoute
   '/obrigacoes': typeof ObrigacoesRoute
+  '/permissoes': typeof PermissoesRoute
   '/safras': typeof SafrasRoute
 }
 export interface FileRouteTypes {
@@ -170,6 +179,7 @@ export interface FileRouteTypes {
     | '/lancamentos'
     | '/notas-fiscais'
     | '/obrigacoes'
+    | '/permissoes'
     | '/safras'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -187,6 +197,7 @@ export interface FileRouteTypes {
     | '/lancamentos'
     | '/notas-fiscais'
     | '/obrigacoes'
+    | '/permissoes'
     | '/safras'
   id:
     | '__root__'
@@ -204,6 +215,7 @@ export interface FileRouteTypes {
     | '/lancamentos'
     | '/notas-fiscais'
     | '/obrigacoes'
+    | '/permissoes'
     | '/safras'
   fileRoutesById: FileRoutesById
 }
@@ -222,6 +234,7 @@ export interface RootRouteChildren {
   LancamentosRoute: typeof LancamentosRoute
   NotasFiscaisRoute: typeof NotasFiscaisRoute
   ObrigacoesRoute: typeof ObrigacoesRoute
+  PermissoesRoute: typeof PermissoesRoute
   SafrasRoute: typeof SafrasRoute
 }
 
@@ -325,6 +338,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ObrigacoesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/permissoes': {
+      id: '/permissoes'
+      path: '/permissoes'
+      fullPath: '/permissoes'
+      preLoaderRoute: typeof PermissoesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/safras': {
       id: '/safras'
       path: '/safras'
@@ -350,6 +370,7 @@ const rootRouteChildren: RootRouteChildren = {
   LancamentosRoute: LancamentosRoute,
   NotasFiscaisRoute: NotasFiscaisRoute,
   ObrigacoesRoute: ObrigacoesRoute,
+  PermissoesRoute: PermissoesRoute,
   SafrasRoute: SafrasRoute,
 }
 export const routeTree = rootRouteImport
