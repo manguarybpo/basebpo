@@ -67,6 +67,25 @@ function DocumentosPage() {
   const [analises, setAnalises] = useState<Analise[]>([]);
   const [extrato, setExtrato] = useState<(ExtratoIA & { arquivo: string }) | null>(null);
 
+  const storageKey = `bpo:docs-ia:${client.id}`;
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      setAnalises(raw ? (JSON.parse(raw) as Analise[]) : []);
+    } catch {
+      setAnalises([]);
+    }
+  }, [storageKey]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(analises));
+    } catch {
+      /* armazenamento indisponível */
+    }
+  }, [storageKey, analises]);
+
   const handleDocs = async (files: FileList | null) => {
     if (!files?.length) return;
     setDocsBusy(true);
