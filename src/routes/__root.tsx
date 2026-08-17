@@ -12,6 +12,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { ClientProvider } from "../context/client-context";
+import { AuthProvider } from "../context/auth-context";
 import { SessionProvider } from "../context/session-context";
 import { CadastrosProvider } from "../context/cadastros-context";
 import { OperacoesProvider } from "../context/operacoes-context";
@@ -139,6 +140,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
+      <AuthProvider>
       <SessionProvider>
         <ClientProvider>
         <CadastrosProvider>
@@ -150,6 +152,7 @@ function RootComponent() {
         </CadastrosProvider>
         </ClientProvider>
       </SessionProvider>
+      </AuthProvider>
       </ThemeProvider>
     </QueryClientProvider>
   );

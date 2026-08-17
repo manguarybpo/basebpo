@@ -11,12 +11,14 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AgendaRouteImport } from './routes/agenda'
+import { Route as AuthRouteImport } from './routes/auth'
 import { Route as BoletosRouteImport } from './routes/boletos'
 import { Route as CategoriasRouteImport } from './routes/categorias'
 import { Route as CentrosDeCustoRouteImport } from './routes/centros-de-custo'
 import { Route as ClientesRouteImport } from './routes/clientes'
 import { Route as ConciliacaoRouteImport } from './routes/conciliacao'
 import { Route as ContratosRouteImport } from './routes/contratos'
+import { Route as DocumentosRouteImport } from './routes/documentos'
 import { Route as DreRouteImport } from './routes/dre'
 import { Route as FluxoDeCaixaRouteImport } from './routes/fluxo-de-caixa'
 import { Route as FornecedoresRouteImport } from './routes/fornecedores'
@@ -24,6 +26,7 @@ import { Route as LancamentosRouteImport } from './routes/lancamentos'
 import { Route as NotasFiscaisRouteImport } from './routes/notas-fiscais'
 import { Route as ObrigacoesRouteImport } from './routes/obrigacoes'
 import { Route as PermissoesRouteImport } from './routes/permissoes'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SafrasRouteImport } from './routes/safras'
 
 const IndexRoute = IndexRouteImport.update({
@@ -34,6 +37,11 @@ const IndexRoute = IndexRouteImport.update({
 const AgendaRoute = AgendaRouteImport.update({
   id: '/agenda',
   path: '/agenda',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthRoute = AuthRouteImport.update({
+  id: '/auth',
+  path: '/auth',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BoletosRoute = BoletosRouteImport.update({
@@ -64,6 +72,11 @@ const ConciliacaoRoute = ConciliacaoRouteImport.update({
 const ContratosRoute = ContratosRouteImport.update({
   id: '/contratos',
   path: '/contratos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DocumentosRoute = DocumentosRouteImport.update({
+  id: '/documentos',
+  path: '/documentos',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DreRoute = DreRouteImport.update({
@@ -101,6 +114,11 @@ const PermissoesRoute = PermissoesRouteImport.update({
   path: '/permissoes',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SafrasRoute = SafrasRouteImport.update({
   id: '/safras',
   path: '/safras',
@@ -110,12 +128,14 @@ const SafrasRoute = SafrasRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/agenda': typeof AgendaRoute
+  '/auth': typeof AuthRoute
   '/boletos': typeof BoletosRoute
   '/categorias': typeof CategoriasRoute
   '/centros-de-custo': typeof CentrosDeCustoRoute
   '/clientes': typeof ClientesRoute
   '/conciliacao': typeof ConciliacaoRoute
   '/contratos': typeof ContratosRoute
+  '/documentos': typeof DocumentosRoute
   '/dre': typeof DreRoute
   '/fluxo-de-caixa': typeof FluxoDeCaixaRoute
   '/fornecedores': typeof FornecedoresRoute
@@ -123,17 +143,20 @@ export interface FileRoutesByFullPath {
   '/notas-fiscais': typeof NotasFiscaisRoute
   '/obrigacoes': typeof ObrigacoesRoute
   '/permissoes': typeof PermissoesRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/safras': typeof SafrasRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/agenda': typeof AgendaRoute
+  '/auth': typeof AuthRoute
   '/boletos': typeof BoletosRoute
   '/categorias': typeof CategoriasRoute
   '/centros-de-custo': typeof CentrosDeCustoRoute
   '/clientes': typeof ClientesRoute
   '/conciliacao': typeof ConciliacaoRoute
   '/contratos': typeof ContratosRoute
+  '/documentos': typeof DocumentosRoute
   '/dre': typeof DreRoute
   '/fluxo-de-caixa': typeof FluxoDeCaixaRoute
   '/fornecedores': typeof FornecedoresRoute
@@ -141,18 +164,21 @@ export interface FileRoutesByTo {
   '/notas-fiscais': typeof NotasFiscaisRoute
   '/obrigacoes': typeof ObrigacoesRoute
   '/permissoes': typeof PermissoesRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/safras': typeof SafrasRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/agenda': typeof AgendaRoute
+  '/auth': typeof AuthRoute
   '/boletos': typeof BoletosRoute
   '/categorias': typeof CategoriasRoute
   '/centros-de-custo': typeof CentrosDeCustoRoute
   '/clientes': typeof ClientesRoute
   '/conciliacao': typeof ConciliacaoRoute
   '/contratos': typeof ContratosRoute
+  '/documentos': typeof DocumentosRoute
   '/dre': typeof DreRoute
   '/fluxo-de-caixa': typeof FluxoDeCaixaRoute
   '/fornecedores': typeof FornecedoresRoute
@@ -160,6 +186,7 @@ export interface FileRoutesById {
   '/notas-fiscais': typeof NotasFiscaisRoute
   '/obrigacoes': typeof ObrigacoesRoute
   '/permissoes': typeof PermissoesRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/safras': typeof SafrasRoute
 }
 export interface FileRouteTypes {
@@ -167,12 +194,14 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/agenda'
+    | '/auth'
     | '/boletos'
     | '/categorias'
     | '/centros-de-custo'
     | '/clientes'
     | '/conciliacao'
     | '/contratos'
+    | '/documentos'
     | '/dre'
     | '/fluxo-de-caixa'
     | '/fornecedores'
@@ -180,17 +209,20 @@ export interface FileRouteTypes {
     | '/notas-fiscais'
     | '/obrigacoes'
     | '/permissoes'
+    | '/reset-password'
     | '/safras'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/agenda'
+    | '/auth'
     | '/boletos'
     | '/categorias'
     | '/centros-de-custo'
     | '/clientes'
     | '/conciliacao'
     | '/contratos'
+    | '/documentos'
     | '/dre'
     | '/fluxo-de-caixa'
     | '/fornecedores'
@@ -198,17 +230,20 @@ export interface FileRouteTypes {
     | '/notas-fiscais'
     | '/obrigacoes'
     | '/permissoes'
+    | '/reset-password'
     | '/safras'
   id:
     | '__root__'
     | '/'
     | '/agenda'
+    | '/auth'
     | '/boletos'
     | '/categorias'
     | '/centros-de-custo'
     | '/clientes'
     | '/conciliacao'
     | '/contratos'
+    | '/documentos'
     | '/dre'
     | '/fluxo-de-caixa'
     | '/fornecedores'
@@ -216,18 +251,21 @@ export interface FileRouteTypes {
     | '/notas-fiscais'
     | '/obrigacoes'
     | '/permissoes'
+    | '/reset-password'
     | '/safras'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AgendaRoute: typeof AgendaRoute
+  AuthRoute: typeof AuthRoute
   BoletosRoute: typeof BoletosRoute
   CategoriasRoute: typeof CategoriasRoute
   CentrosDeCustoRoute: typeof CentrosDeCustoRoute
   ClientesRoute: typeof ClientesRoute
   ConciliacaoRoute: typeof ConciliacaoRoute
   ContratosRoute: typeof ContratosRoute
+  DocumentosRoute: typeof DocumentosRoute
   DreRoute: typeof DreRoute
   FluxoDeCaixaRoute: typeof FluxoDeCaixaRoute
   FornecedoresRoute: typeof FornecedoresRoute
@@ -235,6 +273,7 @@ export interface RootRouteChildren {
   NotasFiscaisRoute: typeof NotasFiscaisRoute
   ObrigacoesRoute: typeof ObrigacoesRoute
   PermissoesRoute: typeof PermissoesRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
   SafrasRoute: typeof SafrasRoute
 }
 
@@ -252,6 +291,13 @@ declare module '@tanstack/react-router' {
       path: '/agenda'
       fullPath: '/agenda'
       preLoaderRoute: typeof AgendaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth': {
+      id: '/auth'
+      path: '/auth'
+      fullPath: '/auth'
+      preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/boletos': {
@@ -294,6 +340,13 @@ declare module '@tanstack/react-router' {
       path: '/contratos'
       fullPath: '/contratos'
       preLoaderRoute: typeof ContratosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/documentos': {
+      id: '/documentos'
+      path: '/documentos'
+      fullPath: '/documentos'
+      preLoaderRoute: typeof DocumentosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dre': {
@@ -345,6 +398,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PermissoesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/safras': {
       id: '/safras'
       path: '/safras'
@@ -358,12 +418,14 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AgendaRoute: AgendaRoute,
+  AuthRoute: AuthRoute,
   BoletosRoute: BoletosRoute,
   CategoriasRoute: CategoriasRoute,
   CentrosDeCustoRoute: CentrosDeCustoRoute,
   ClientesRoute: ClientesRoute,
   ConciliacaoRoute: ConciliacaoRoute,
   ContratosRoute: ContratosRoute,
+  DocumentosRoute: DocumentosRoute,
   DreRoute: DreRoute,
   FluxoDeCaixaRoute: FluxoDeCaixaRoute,
   FornecedoresRoute: FornecedoresRoute,
@@ -371,6 +433,7 @@ const rootRouteChildren: RootRouteChildren = {
   NotasFiscaisRoute: NotasFiscaisRoute,
   ObrigacoesRoute: ObrigacoesRoute,
   PermissoesRoute: PermissoesRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
   SafrasRoute: SafrasRoute,
 }
 export const routeTree = rootRouteImport

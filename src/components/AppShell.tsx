@@ -24,6 +24,8 @@ import {
   SlidersHorizontal,
   Sun,
   Moon,
+  Sparkles,
+  LogOut,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useActiveClient } from "@/context/client-context";
@@ -42,6 +44,10 @@ import { useSession } from "@/context/session-context";
 import { moduleByPath, roleLabel, type ModuleId } from "@/lib/roles";
 import { ClientPicker } from "@/components/ClientPicker";
 import { useTheme } from "@/context/theme-context";
+import { useAuth } from "@/context/auth-context";
+import { useEffect } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { Button } from "@/components/ui/button";
 
 type NavItem = {
   to: string;
@@ -69,6 +75,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
       { to: "/contratos", label: "Contratos", icon: FileSignature, module: "contratos" },
       { to: "/notas-fiscais", label: "Notas fiscais", icon: ReceiptText, module: "notas-fiscais" },
       { to: "/boletos", label: "Boletos", icon: Barcode, module: "boletos" },
+      { to: "/documentos", label: "IA de documentos", icon: Sparkles, module: "documentos" },
       { to: "/obrigacoes", label: "Obrigações financeiras", icon: ClipboardList, module: "obrigacoes" },
     ],
   },
@@ -113,6 +120,12 @@ export function AppShell({
     useActiveClient();
   const { user, users, setUserId, can } = useSession();
   const { theme, toggleTheme } = useTheme();
+  const { loading: authLoading, session, signOut } = useAuth();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!authLoading && !session) void navigate({ to: "/auth", replace: true });
+  }, [authLoading, session, navigate]);
   const pathname = useRouterState({ select: (st) => st.location.pathname });
   const currentModule = moduleByPath[pathname];
   const allowed = !currentModule || can(currentModule);
@@ -125,6 +138,14 @@ export function AppShell({
     }))
     .filter((g) => g.items.length);
   const visibleNav = visibleGroups.flatMap((g) => g.items);
+
+  if (authLoading || !session) {
+    return (
+      <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">
+        Carregando sua sessão…
+      </div>
+    );
+  }
 
   if (!chosen) return <ClientPicker />;
 
@@ -293,6 +314,15 @@ export function AppShell({
               <Badge variant="outline" className="hidden gap-1 border-info/40 text-info sm:flex">
                 <ShieldCheck className="size-3" /> {roleLabel[user.role]}
               </Badge>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void signOut()}
+                aria-label="Sair da conta"
+                title="Sair"
+              >
+                <LogOut className="size-4" />
+              </Button>
             </div>
           </div>
           <nav className="flex gap-1 overflow-x-auto border-t border-border px-2 py-1 lg:hidden">

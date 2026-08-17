@@ -15,6 +15,7 @@ type Ctx = {
   obligations: Obligation[];
   attachDoc: (id: string, doc: ObligationDoc) => void;
   setObligationStatus: (id: string, status: Obligation["status"]) => void;
+  addObligation: (o: Omit<Obligation, "id">) => void;
 };
 
 const OperacoesContext = createContext<Ctx | null>(null);
@@ -36,6 +37,8 @@ export function OperacoesProvider({ children }: { children: ReactNode }) {
         ),
       setObligationStatus: (id, status) =>
         setObligations((prev) => prev.map((o) => (o.id === id ? { ...o, status } : o))),
+      addObligation: (o) =>
+        setObligations((prev) => [{ ...o, id: `ob${Date.now()}` }, ...prev]),
     }),
     [tasks, obligations],
   );
