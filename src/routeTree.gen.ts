@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as BoletosRouteImport } from './routes/boletos'
 import { Route as CategoriasRouteImport } from './routes/categorias'
 import { Route as CentrosDeCustoRouteImport } from './routes/centros-de-custo'
 import { Route as ClientesRouteImport } from './routes/clientes'
@@ -19,11 +20,17 @@ import { Route as DreRouteImport } from './routes/dre'
 import { Route as FluxoDeCaixaRouteImport } from './routes/fluxo-de-caixa'
 import { Route as FornecedoresRouteImport } from './routes/fornecedores'
 import { Route as LancamentosRouteImport } from './routes/lancamentos'
+import { Route as NotasFiscaisRouteImport } from './routes/notas-fiscais'
 import { Route as SafrasRouteImport } from './routes/safras'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BoletosRoute = BoletosRouteImport.update({
+  id: '/boletos',
+  path: '/boletos',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CategoriasRoute = CategoriasRouteImport.update({
@@ -71,6 +78,11 @@ const LancamentosRoute = LancamentosRouteImport.update({
   path: '/lancamentos',
   getParentRoute: () => rootRouteImport,
 } as any)
+const NotasFiscaisRoute = NotasFiscaisRouteImport.update({
+  id: '/notas-fiscais',
+  path: '/notas-fiscais',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SafrasRoute = SafrasRouteImport.update({
   id: '/safras',
   path: '/safras',
@@ -79,6 +91,7 @@ const SafrasRoute = SafrasRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/boletos': typeof BoletosRoute
   '/categorias': typeof CategoriasRoute
   '/centros-de-custo': typeof CentrosDeCustoRoute
   '/clientes': typeof ClientesRoute
@@ -88,10 +101,12 @@ export interface FileRoutesByFullPath {
   '/fluxo-de-caixa': typeof FluxoDeCaixaRoute
   '/fornecedores': typeof FornecedoresRoute
   '/lancamentos': typeof LancamentosRoute
+  '/notas-fiscais': typeof NotasFiscaisRoute
   '/safras': typeof SafrasRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/boletos': typeof BoletosRoute
   '/categorias': typeof CategoriasRoute
   '/centros-de-custo': typeof CentrosDeCustoRoute
   '/clientes': typeof ClientesRoute
@@ -101,11 +116,13 @@ export interface FileRoutesByTo {
   '/fluxo-de-caixa': typeof FluxoDeCaixaRoute
   '/fornecedores': typeof FornecedoresRoute
   '/lancamentos': typeof LancamentosRoute
+  '/notas-fiscais': typeof NotasFiscaisRoute
   '/safras': typeof SafrasRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/boletos': typeof BoletosRoute
   '/categorias': typeof CategoriasRoute
   '/centros-de-custo': typeof CentrosDeCustoRoute
   '/clientes': typeof ClientesRoute
@@ -115,12 +132,14 @@ export interface FileRoutesById {
   '/fluxo-de-caixa': typeof FluxoDeCaixaRoute
   '/fornecedores': typeof FornecedoresRoute
   '/lancamentos': typeof LancamentosRoute
+  '/notas-fiscais': typeof NotasFiscaisRoute
   '/safras': typeof SafrasRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/boletos'
     | '/categorias'
     | '/centros-de-custo'
     | '/clientes'
@@ -130,10 +149,12 @@ export interface FileRouteTypes {
     | '/fluxo-de-caixa'
     | '/fornecedores'
     | '/lancamentos'
+    | '/notas-fiscais'
     | '/safras'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/boletos'
     | '/categorias'
     | '/centros-de-custo'
     | '/clientes'
@@ -143,10 +164,12 @@ export interface FileRouteTypes {
     | '/fluxo-de-caixa'
     | '/fornecedores'
     | '/lancamentos'
+    | '/notas-fiscais'
     | '/safras'
   id:
     | '__root__'
     | '/'
+    | '/boletos'
     | '/categorias'
     | '/centros-de-custo'
     | '/clientes'
@@ -156,11 +179,13 @@ export interface FileRouteTypes {
     | '/fluxo-de-caixa'
     | '/fornecedores'
     | '/lancamentos'
+    | '/notas-fiscais'
     | '/safras'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  BoletosRoute: typeof BoletosRoute
   CategoriasRoute: typeof CategoriasRoute
   CentrosDeCustoRoute: typeof CentrosDeCustoRoute
   ClientesRoute: typeof ClientesRoute
@@ -170,6 +195,7 @@ export interface RootRouteChildren {
   FluxoDeCaixaRoute: typeof FluxoDeCaixaRoute
   FornecedoresRoute: typeof FornecedoresRoute
   LancamentosRoute: typeof LancamentosRoute
+  NotasFiscaisRoute: typeof NotasFiscaisRoute
   SafrasRoute: typeof SafrasRoute
 }
 
@@ -180,6 +206,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/boletos': {
+      id: '/boletos'
+      path: '/boletos'
+      fullPath: '/boletos'
+      preLoaderRoute: typeof BoletosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/categorias': {
@@ -245,6 +278,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LancamentosRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/notas-fiscais': {
+      id: '/notas-fiscais'
+      path: '/notas-fiscais'
+      fullPath: '/notas-fiscais'
+      preLoaderRoute: typeof NotasFiscaisRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/safras': {
       id: '/safras'
       path: '/safras'
@@ -257,6 +297,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  BoletosRoute: BoletosRoute,
   CategoriasRoute: CategoriasRoute,
   CentrosDeCustoRoute: CentrosDeCustoRoute,
   ClientesRoute: ClientesRoute,
@@ -266,6 +307,7 @@ const rootRouteChildren: RootRouteChildren = {
   FluxoDeCaixaRoute: FluxoDeCaixaRoute,
   FornecedoresRoute: FornecedoresRoute,
   LancamentosRoute: LancamentosRoute,
+  NotasFiscaisRoute: NotasFiscaisRoute,
   SafrasRoute: SafrasRoute,
 }
 export const routeTree = rootRouteImport
