@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/AppShell";
+import { PartyImportExport } from "@/components/PartyImportExport";
 import { PartyDialog } from "@/components/PartyDialog";
 import { PartyList } from "@/components/PartyList";
 
@@ -29,7 +30,12 @@ function FornecedoresPage() {
     <AppShell
       title="Fornecedores"
       subtitle="Favorecidos usados em contas a pagar e nas regras de conciliação"
-      actions={<PartyDialog role="fornecedor" />}
+      actions={
+        <div className="flex flex-wrap gap-2">
+          <PartyImportExport role="fornecedor" />
+          <PartyDialog role="fornecedor" />
+        </div>
+      }
     >
       <PartyList role="fornecedor" />
     </AppShell>

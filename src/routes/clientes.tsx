@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/AppShell";
+import { PartyImportExport } from "@/components/PartyImportExport";
 import { PartyDialog } from "@/components/PartyDialog";
 import { PartyList } from "@/components/PartyList";
 
@@ -29,7 +30,12 @@ function ClientesPage() {
     <AppShell
       title="Clientes"
       subtitle="Carteira do BPO — pessoa física, jurídica e produtor rural"
-      actions={<PartyDialog role="cliente" />}
+      actions={
+        <div className="flex flex-wrap gap-2">
+          <PartyImportExport role="cliente" />
+          <PartyDialog role="cliente" />
+        </div>
+      }
     >
       <PartyList role="cliente" />
     </AppShell>
