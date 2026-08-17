@@ -24,6 +24,8 @@ import {
   SlidersHorizontal,
   Sun,
   Moon,
+  Sparkles,
+  LogOut,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useActiveClient } from "@/context/client-context";
@@ -69,6 +71,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
       { to: "/contratos", label: "Contratos", icon: FileSignature, module: "contratos" },
       { to: "/notas-fiscais", label: "Notas fiscais", icon: ReceiptText, module: "notas-fiscais" },
       { to: "/boletos", label: "Boletos", icon: Barcode, module: "boletos" },
+      { to: "/documentos", label: "IA de documentos", icon: Sparkles, module: "documentos" },
       { to: "/obrigacoes", label: "Obrigações financeiras", icon: ClipboardList, module: "obrigacoes" },
     ],
   },

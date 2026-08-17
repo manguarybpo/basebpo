@@ -9,6 +9,7 @@ export type ModuleId =
   | "notas-fiscais"
   | "boletos"
   | "agenda"
+  | "documentos"
   | "obrigacoes"
   | "fluxo"
   | "dre"
@@ -27,6 +28,7 @@ export const moduleByPath: Record<string, ModuleId> = {
   "/notas-fiscais": "notas-fiscais",
   "/boletos": "boletos",
   "/agenda": "agenda",
+  "/documentos": "documentos",
   "/obrigacoes": "obrigacoes",
   "/fluxo-de-caixa": "fluxo",
   "/dre": "dre",
@@ -39,7 +41,7 @@ export const moduleByPath: Record<string, ModuleId> = {
 
 export const allModules: ModuleId[] = [
   "cockpit", "lancamentos", "conciliacao", "safras", "contratos", "notas-fiscais",
-  "boletos", "agenda", "obrigacoes", "fluxo", "dre",
+  "boletos", "agenda", "documentos", "obrigacoes", "fluxo", "dre",
   "clientes", "fornecedores", "categorias", "centros", "permissoes",
 ];
 
@@ -52,6 +54,7 @@ export const moduleLabel: Record<ModuleId, string> = {
   "notas-fiscais": "Notas fiscais",
   boletos: "Boletos",
   agenda: "Agenda do operador",
+  documentos: "IA de documentos",
   obrigacoes: "Obrigações financeiras",
   fluxo: "Fluxo de Caixa",
   dre: "DRE Gerencial",
@@ -68,7 +71,7 @@ export const pathByModule: Record<ModuleId, string> = Object.fromEntries(
 
 export const moduleGroups: { label: string; modules: ModuleId[] }[] = [
   { label: "Operacional", modules: ["cockpit", "lancamentos", "conciliacao", "safras", "agenda"] },
-  { label: "Documentos & Obrigações", modules: ["contratos", "notas-fiscais", "boletos", "obrigacoes"] },
+  { label: "Documentos & Obrigações", modules: ["contratos", "notas-fiscais", "boletos", "documentos", "obrigacoes"] },
   { label: "Análise", modules: ["fluxo", "dre"] },
   { label: "Cadastros", modules: ["clientes", "fornecedores", "categorias", "centros"] },
   { label: "Administração", modules: ["permissoes"] },
@@ -78,8 +81,8 @@ export type PermissionMatrix = Record<Role, ModuleId[]>;
 
 export const defaultRolePermissions: PermissionMatrix = {
   admin: allModules,
-  bpo: ["cockpit", "lancamentos", "conciliacao", "safras", "contratos", "notas-fiscais", "boletos", "agenda", "obrigacoes", "fluxo", "dre", "fornecedores", "categorias", "centros"],
-  cliente: ["cockpit", "lancamentos", "obrigacoes", "notas-fiscais", "boletos", "fluxo", "dre"],
+  bpo: ["cockpit", "lancamentos", "conciliacao", "safras", "contratos", "notas-fiscais", "boletos", "agenda", "documentos", "obrigacoes", "fluxo", "dre", "fornecedores", "categorias", "centros"],
+  cliente: ["cockpit", "lancamentos", "documentos", "obrigacoes", "notas-fiscais", "boletos", "fluxo", "dre"],
 };
 
 /** Sempre garantido para o admin, para não haver bloqueio total da conta. */
