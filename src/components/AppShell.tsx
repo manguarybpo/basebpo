@@ -123,7 +123,7 @@ export function AppShell({
 }) {
   const { client, clients, setClientId, chosen, clearClient, segment, setSegment, scope, setScope } =
     useActiveClient();
-  const { user, users, setUserId, can } = useSession();
+  const { user, can } = useSession();
   const { theme, toggleTheme } = useTheme();
   const { loading: authLoading, session, signOut, fullName, user: authUser } = useAuth();
   const accountEmail = authUser?.email ?? "";
