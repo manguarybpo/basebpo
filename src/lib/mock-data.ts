@@ -1,3 +1,5 @@
+import type { SegmentId } from "./segments";
+
 export type ClientKind = "PF" | "PJ" | "RURAL";
 
 export type Client = {
