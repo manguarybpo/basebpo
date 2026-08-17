@@ -7,6 +7,7 @@ import { segments } from "@/lib/segments";
 import { num } from "@/lib/format";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { NewClientDialog } from "@/components/NewClientDialog";
 
 const kindLabel: Record<string, string> = {
   PF: "Pessoa Física",
@@ -44,9 +45,12 @@ export function ClientPicker() {
               individuais por cliente.
             </p>
           </div>
-          <Badge variant="outline" className="gap-1 border-info/40 text-info">
-            <ShieldCheck className="size-3" /> {roleLabel[user.role]}
-          </Badge>
+          <div className="flex items-center gap-2">
+            <Badge variant="outline" className="gap-1 border-info/40 text-info">
+              <ShieldCheck className="size-3" /> {roleLabel[user.role]}
+            </Badge>
+            {user.role === "admin" ? <NewClientDialog onCreated={setClientId} /> : null}
+          </div>
         </div>
 
         <div className="relative mb-4 max-w-sm">
