@@ -36,20 +36,23 @@ function restore<T>(key: string, fallback: T): T {
 export function OperacoesProvider({ children }: { children: ReactNode }) {
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
   const [obligations, setObligations] = useState<Obligation[]>(initialObligations);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     setTasks(restore(TASKS_KEY, initialTasks));
     setObligations(restore(OBRIG_KEY, initialObligations));
+    setReady(true);
   }, []);
 
   useEffect(() => {
+    if (!ready) return;
     try {
       window.localStorage.setItem(TASKS_KEY, JSON.stringify(tasks));
       window.localStorage.setItem(OBRIG_KEY, JSON.stringify(obligations));
     } catch {
       /* armazenamento indisponível */
     }
-  }, [tasks, obligations]);
+  }, [ready, tasks, obligations]);
 
   const value = useMemo<Ctx>(
     () => ({
