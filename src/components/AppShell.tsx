@@ -317,9 +317,6 @@ export function AppShell({
                   ))}
                 </SelectContent>
               </Select>
-              <Badge variant="outline" className="hidden gap-1 border-info/40 text-info sm:flex">
-                <ShieldCheck className="size-3" /> {roleLabel[user.role]}
-              </Badge>
               <div className="flex items-center gap-2 rounded-md border border-border px-3 py-1.5">
                 <div className="hidden leading-tight sm:block">
                   <p className="max-w-[14rem] truncate text-xs font-medium">
