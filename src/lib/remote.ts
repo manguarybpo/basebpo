@@ -166,7 +166,10 @@ export async function insertObligation(o: Omit<Obligation, "id">): Promise<Oblig
   return toObligation(data as ObligationRow);
 }
 
-export async function updateObligation(id: string, patch: Record<string, unknown>) {
+export async function updateObligation(
+  id: string,
+  patch: { status?: string; docs?: ObligationDoc[]; visible_to_client?: boolean },
+) {
   const { error } = await supabase.from("obligations").update(patch).eq("id", id);
   if (error) throw error;
 }
