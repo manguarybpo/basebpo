@@ -18,6 +18,8 @@ export type Address = {
 
 export type Party = {
   id: string;
+  /** cadastro pertence a um único cliente do BPO */
+  clientId: string;
   role: PartyRole;
   kind: PersonKind;
   name: string;
@@ -36,6 +38,7 @@ export type Party = {
 export const initialParties: Party[] = [
   {
     id: "p1",
+    clientId: "faz-santa-rita",
     role: "cliente",
     kind: "RURAL",
     name: "Fazenda Santa Rita",
@@ -50,6 +53,7 @@ export const initialParties: Party[] = [
   },
   {
     id: "p2",
+    clientId: "faz-santa-rita",
     role: "cliente",
     kind: "PJ",
     name: "Veterinária Campo Ltda",
@@ -63,6 +67,7 @@ export const initialParties: Party[] = [
   },
   {
     id: "p3",
+    clientId: "faz-santa-rita",
     role: "cliente",
     kind: "PF",
     name: "João M. Oliveira",
@@ -74,6 +79,7 @@ export const initialParties: Party[] = [
   },
   {
     id: "p4",
+    clientId: "faz-santa-rita",
     role: "fornecedor",
     kind: "PJ",
     name: "AgroInsumos LTDA",
@@ -87,6 +93,7 @@ export const initialParties: Party[] = [
   },
   {
     id: "p5",
+    clientId: "faz-santa-rita",
     role: "fornecedor",
     kind: "RURAL",
     name: "Espólio Almeida",
@@ -100,6 +107,7 @@ export const initialParties: Party[] = [
   },
   {
     id: "p6",
+    clientId: "faz-santa-rita",
     role: "fornecedor",
     kind: "PJ",
     name: "Posto Trevo Combustíveis",
@@ -111,6 +119,7 @@ export const initialParties: Party[] = [
   },
   {
     id: "p7",
+    clientId: "faz-santa-rita",
     role: "fornecedor",
     kind: "PF",
     name: "Marcos Ribeiro (autônomo)",
@@ -125,6 +134,7 @@ export const initialParties: Party[] = [
 
 export type Category = {
   id: string;
+  clientId: string;
   name: string;
   type: "receita" | "despesa";
   group: string;
@@ -133,20 +143,21 @@ export type Category = {
 };
 
 export const initialCategories: Category[] = [
-  { id: "c1", name: "Venda de grãos", type: "receita", group: "Receita operacional", dreLine: "Receita bruta", active: true },
-  { id: "c2", name: "Venda de gado", type: "receita", group: "Receita operacional", dreLine: "Receita bruta", active: true },
-  { id: "c3", name: "Receita financeira", type: "receita", group: "Não operacional", dreLine: "Resultado financeiro", active: true },
-  { id: "c4", name: "Insumos", type: "despesa", group: "Custo direto", dreLine: "Custos diretos de produção", active: true },
-  { id: "c5", name: "Arrendamento", type: "despesa", group: "Custo direto", dreLine: "Custos diretos de produção", active: true },
-  { id: "c6", name: "Combustível", type: "despesa", group: "Custo direto", dreLine: "Custos diretos de produção", active: true },
-  { id: "c7", name: "Utilidades", type: "despesa", group: "Administrativo", dreLine: "Despesas administrativas", active: true },
-  { id: "c8", name: "Pessoal e encargos", type: "despesa", group: "Administrativo", dreLine: "Despesas administrativas", active: true },
-  { id: "c9", name: "Tarifas bancárias", type: "despesa", group: "Financeiro", dreLine: "Resultado financeiro", active: true },
-  { id: "c10", name: "Impostos e taxas", type: "despesa", group: "Administrativo", dreLine: "Despesas administrativas", active: false },
+  { id: "c1", clientId: "faz-santa-rita", name: "Venda de grãos", type: "receita", group: "Receita operacional", dreLine: "Receita bruta", active: true },
+  { id: "c2", clientId: "faz-santa-rita", name: "Venda de gado", type: "receita", group: "Receita operacional", dreLine: "Receita bruta", active: true },
+  { id: "c3", clientId: "faz-santa-rita", name: "Receita financeira", type: "receita", group: "Não operacional", dreLine: "Resultado financeiro", active: true },
+  { id: "c4", clientId: "faz-santa-rita", name: "Insumos", type: "despesa", group: "Custo direto", dreLine: "Custos diretos de produção", active: true },
+  { id: "c5", clientId: "faz-santa-rita", name: "Arrendamento", type: "despesa", group: "Custo direto", dreLine: "Custos diretos de produção", active: true },
+  { id: "c6", clientId: "faz-santa-rita", name: "Combustível", type: "despesa", group: "Custo direto", dreLine: "Custos diretos de produção", active: true },
+  { id: "c7", clientId: "faz-santa-rita", name: "Utilidades", type: "despesa", group: "Administrativo", dreLine: "Despesas administrativas", active: true },
+  { id: "c8", clientId: "faz-santa-rita", name: "Pessoal e encargos", type: "despesa", group: "Administrativo", dreLine: "Despesas administrativas", active: true },
+  { id: "c9", clientId: "faz-santa-rita", name: "Tarifas bancárias", type: "despesa", group: "Financeiro", dreLine: "Resultado financeiro", active: true },
+  { id: "c10", clientId: "faz-santa-rita", name: "Impostos e taxas", type: "despesa", group: "Administrativo", dreLine: "Despesas administrativas", active: false },
 ];
 
 export type CostCenter = {
   id: string;
+  clientId: string;
   code: string;
   name: string;
   kind: "produtivo" | "indireto" | "administrativo";
@@ -157,10 +168,35 @@ export type CostCenter = {
 };
 
 export const initialCostCenters: CostCenter[] = [
-  { id: "cc1", code: "1.01", name: "Soja 25/26 · Gleba Norte", kind: "produtivo", hectares: 820, criteria: "hectare", active: true },
-  { id: "cc2", code: "1.02", name: "Milho Safrinha · Gleba Leste", kind: "produtivo", hectares: 540, criteria: "hectare", active: true },
-  { id: "cc3", code: "1.03", name: "Pecuária · Retiro Sul", kind: "produtivo", hectares: 310, criteria: "hectare", active: true },
-  { id: "cc4", code: "1.04", name: "Algodão · Gleba Oeste", kind: "produtivo", hectares: 260, criteria: "hectare", active: true },
-  { id: "cc5", code: "2.01", name: "Rateio Indireto", kind: "indireto", hectares: 0, criteria: "hectare", active: true },
-  { id: "cc6", code: "3.01", name: "Administrativo", kind: "administrativo", hectares: 0, criteria: "manual", active: true },
+  { id: "cc1", clientId: "faz-santa-rita", code: "1.01", name: "Soja 25/26 · Gleba Norte", kind: "produtivo", hectares: 820, criteria: "hectare", active: true },
+  { id: "cc2", clientId: "faz-santa-rita", code: "1.02", name: "Milho Safrinha · Gleba Leste", kind: "produtivo", hectares: 540, criteria: "hectare", active: true },
+  { id: "cc3", clientId: "faz-santa-rita", code: "1.03", name: "Pecuária · Retiro Sul", kind: "produtivo", hectares: 310, criteria: "hectare", active: true },
+  { id: "cc4", clientId: "faz-santa-rita", code: "1.04", name: "Algodão · Gleba Oeste", kind: "produtivo", hectares: 260, criteria: "hectare", active: true },
+  { id: "cc5", clientId: "faz-santa-rita", code: "2.01", name: "Rateio Indireto", kind: "indireto", hectares: 0, criteria: "hectare", active: true },
+  { id: "cc6", clientId: "faz-santa-rita", code: "3.01", name: "Administrativo", kind: "administrativo", hectares: 0, criteria: "manual", active: true },
 ];
+/** Cadastros padrão criados para cada novo cliente do BPO (dados individuais por cliente). */
+const defaultCategories: Omit<Category, "id" | "clientId">[] = [
+  { name: "Receita de vendas", type: "receita", group: "Receita operacional", dreLine: "Receita bruta", active: true },
+  { name: "Receita de serviços", type: "receita", group: "Receita operacional", dreLine: "Receita bruta", active: true },
+  { name: "Receita financeira", type: "receita", group: "Não operacional", dreLine: "Resultado financeiro", active: true },
+  { name: "Fornecedores", type: "despesa", group: "Custo direto", dreLine: "Custos diretos de produção", active: true },
+  { name: "Ocupação e utilidades", type: "despesa", group: "Administrativo", dreLine: "Despesas administrativas", active: true },
+  { name: "Pessoal e encargos", type: "despesa", group: "Administrativo", dreLine: "Despesas administrativas", active: true },
+  { name: "Tarifas bancárias", type: "despesa", group: "Financeiro", dreLine: "Resultado financeiro", active: true },
+  { name: "Impostos e taxas", type: "despesa", group: "Administrativo", dreLine: "Despesas administrativas", active: true },
+];
+
+const defaultCostCenters: Omit<CostCenter, "id" | "clientId">[] = [
+  { code: "1.01", name: "Operação principal", kind: "produtivo", hectares: 0, criteria: "direto", active: true },
+  { code: "2.01", name: "Rateio Indireto", kind: "indireto", hectares: 0, criteria: "manual", active: true },
+  { code: "3.01", name: "Administrativo", kind: "administrativo", hectares: 0, criteria: "manual", active: true },
+];
+
+export function seedCategories(clientId: string): Category[] {
+  return defaultCategories.map((c, i) => ({ ...c, id: `${clientId}-cat-${i + 1}`, clientId }));
+}
+
+export function seedCostCenters(clientId: string): CostCenter[] {
+  return defaultCostCenters.map((c, i) => ({ ...c, id: `${clientId}-cc-${i + 1}`, clientId }));
+}

@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { clients as allClients, type Client } from "@/lib/mock-data";
 import { useSession } from "@/context/session-context";
 import { segments, type Segment, type SegmentId } from "@/lib/segments";
@@ -9,6 +9,10 @@ type Ctx = {
   client: Client;
   clients: Client[];
   setClientId: (id: string) => void;
+  /** false enquanto o operador/master ainda não escolheu o cliente após o login */
+  chosen: boolean;
+  /** volta para a tela de seleção de cliente */
+  clearClient: () => void;
   /** segmento (nicho) do cliente ativo — define o layout */
   segment: Segment;
   setSegment: (id: SegmentId) => void;
@@ -22,10 +26,29 @@ type Ctx = {
 const ClientContext = createContext<Ctx | null>(null);
 
 export function ClientProvider({ children }: { children: ReactNode }) {
-  const { allowedClientIds } = useSession();
-  const [clientId, setClientId] = useState(allClients[0]!.id);
+  const { allowedClientIds, user } = useSession();
+  const [clientId, setClientIdState] = useState<string | null>(null);
   const [scope, setScope] = useState<ClientScope>("ativo");
   const [overrides, setOverrides] = useState<Record<string, SegmentId>>({});
+
+  const storageKey = `agrobpo:client:${user.id}`;
+
+  const setClientId = (id: string) => {
+    setClientIdState(id);
+    window.localStorage.setItem(storageKey, id);
+  };
+
+  // ao trocar de usuário (login), volta à seleção de cliente (ou retoma a última);
+  // perfil "cliente" entra direto na própria empresa
+  useEffect(() => {
+    if (user.role === "cliente") {
+      setClientIdState(allowedClientIds[0] ?? null);
+    } else {
+      const saved = window.localStorage.getItem(storageKey);
+      setClientIdState(saved && allowedClientIds.includes(saved) ? saved : null);
+    }
+    setScope("ativo");
+  }, [user.id, user.role, allowedClientIds, storageKey]);
 
   const value = useMemo<Ctx>(() => {
     const scopedList = allClients.filter((c) => allowedClientIds.includes(c.id));
@@ -36,13 +59,18 @@ export function ClientProvider({ children }: { children: ReactNode }) {
       client,
       clients: list,
       setClientId,
+      chosen: clientId !== null,
+      clearClient: () => {
+        window.localStorage.removeItem(storageKey);
+        setClientIdState(null);
+      },
       segment: segments[client.segment],
       setSegment: (id) => setOverrides((prev) => ({ ...prev, [client.id]: id })),
       scope,
       setScope,
       scopedClientIds: scope === "todos" ? list.map((c) => c.id) : [client.id],
     };
-  }, [clientId, allowedClientIds, scope, overrides]);
+  }, [clientId, allowedClientIds, scope, overrides, storageKey]);
   return <ClientContext.Provider value={value}>{children}</ClientContext.Provider>;
 }
 
