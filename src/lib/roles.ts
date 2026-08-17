@@ -65,8 +65,10 @@ export type UserProfile = {
 
 export const users: UserProfile[] = [
   { id: "u-admin", name: "Iago Pereira", initials: "IP", email: "iago@agrobpo.com.br", role: "admin", clientIds: null },
-  { id: "u-bpo", name: "Marina Souza", initials: "MS", email: "marina@agrobpo.com.br", role: "bpo", clientIds: ["faz-santa-rita", "prod-jm-oliveira"] },
-  { id: "u-cliente", name: "João M. Oliveira", initials: "JO", email: "joao@fazendasrita.com.br", role: "cliente", clientIds: ["prod-jm-oliveira"] },
+  { id: "u-bpo", name: "Marina Souza", initials: "MS", email: "marina@bpoflow.com.br", role: "bpo", clientIds: ["faz-santa-rita", "prod-jm-oliveira", "mercantil-boa-praca", "ana-farias-design"] },
+  { id: "u-cliente", name: "João M. Oliveira (PF rural)", initials: "JO", email: "joao@fazendasrita.com.br", role: "cliente", clientIds: ["prod-jm-oliveira"] },
+  { id: "u-cliente-pj", name: "Mercantil Boa Praça (PJ)", initials: "MB", email: "financeiro@boapraca.com.br", role: "cliente", clientIds: ["mercantil-boa-praca"] },
+  { id: "u-cliente-mei", name: "Ana B. Farias (PF)", initials: "AF", email: "ana@anafarias.design", role: "cliente", clientIds: ["ana-farias-design"] },
 ];
 
 export function canAccess(role: Role, moduleId: ModuleId) {
