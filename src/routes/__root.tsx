@@ -15,6 +15,7 @@ import { ClientProvider } from "../context/client-context";
 import { SessionProvider } from "../context/session-context";
 import { CadastrosProvider } from "../context/cadastros-context";
 import { OperacoesProvider } from "../context/operacoes-context";
+import { ThemeProvider } from "../context/theme-context";
 import { Toaster } from "../components/ui/sonner";
 
 function NotFoundComponent() {
@@ -137,6 +138,7 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <ThemeProvider>
       <SessionProvider>
         <ClientProvider>
         <CadastrosProvider>
@@ -148,6 +150,7 @@ function RootComponent() {
         </CadastrosProvider>
         </ClientProvider>
       </SessionProvider>
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }

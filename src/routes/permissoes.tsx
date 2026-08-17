@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Lock, RotateCcw, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -84,8 +85,8 @@ function PermissoesPage() {
             </thead>
             <tbody>
               {moduleGroups.map((group) => (
-                <>
-                  <tr key={group.label} className="bg-secondary/40">
+                <Fragment key={group.label}>
+                  <tr className="bg-secondary/40">
                     <td
                       colSpan={4}
                       className="px-4 py-2 text-[10px] font-semibold tracking-widest uppercase"
@@ -116,7 +117,7 @@ function PermissoesPage() {
                       ))}
                     </tr>
                   ))}
-                </>
+                </Fragment>
               ))}
             </tbody>
             <tfoot>
