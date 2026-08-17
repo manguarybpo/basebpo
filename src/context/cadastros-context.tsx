@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   initialCategories,
   initialCostCenters,
@@ -21,12 +21,40 @@ type Ctx = {
 };
 
 const CadastrosContext = createContext<Ctx | null>(null);
+const STORAGE_KEY = "agrobpo:cadastros";
+
+type Stored = { parties: Party[]; categories: Category[]; costCenters: CostCenter[] };
 
 export function CadastrosProvider({ children }: { children: ReactNode }) {
   const { client, scopedClientIds } = useActiveClient();
   const [parties, setParties] = useState<Party[]>(initialParties);
   const [categories, setCategories] = useState<Category[]>(initialCategories);
   const [costCenters, setCostCenters] = useState<CostCenter[]>(initialCostCenters);
+  const [hydrated, setHydrated] = useState(false);
+
+  // restaura os cadastros salvos (por cliente) após o carregamento
+  useEffect(() => {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      try {
+        const saved = JSON.parse(raw) as Partial<Stored>;
+        if (saved.parties) setParties(saved.parties);
+        if (saved.categories) setCategories(saved.categories);
+        if (saved.costCenters) setCostCenters(saved.costCenters);
+      } catch {
+        /* ignora json inválido */
+      }
+    }
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ parties, categories, costCenters } satisfies Stored),
+    );
+  }, [hydrated, parties, categories, costCenters]);
 
   const value = useMemo<Ctx>(
     () => {
