@@ -64,7 +64,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
   {
     label: "Operacional",
     items: [
-      { to: "/", label: "Cockpit", icon: LayoutDashboard, module: "cockpit" },
+      { to: "/", label: "Painel principal", icon: LayoutDashboard, module: "cockpit" },
       { to: "/painel", label: "Painel do operador", icon: GaugeCircle, module: "painel" },
       { to: "/lancamentos", label: "Lançamentos", icon: ArrowLeftRight, module: "lancamentos" },
       { to: "/conciliacao", label: "Conciliação", icon: Landmark, module: "conciliacao" },
@@ -390,7 +390,7 @@ export function AppShell({
                 página. Solicite acesso ao administrador da conta.
               </p>
               <Link to="/" className="text-sm font-medium text-primary hover:underline">
-                Voltar ao Cockpit
+                Voltar ao Painel principal
               </Link>
             </div>
           )}

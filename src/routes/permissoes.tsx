@@ -81,7 +81,7 @@ function PermissoesPage() {
         <TabsContent value="modulos" className="space-y-4">
         <div className="panel flex flex-wrap items-center gap-3 p-4 text-sm text-muted-foreground">
           <ShieldCheck className="size-4 text-primary" />
-          As mudanças valem para o menu lateral e também bloqueiam o acesso direto pela URL. Cockpit e
+          As mudanças valem para o menu lateral e também bloqueiam o acesso direto pela URL. Painel principal e
           Permissões ficam sempre ativos para o Administrador.
         </div>
 
