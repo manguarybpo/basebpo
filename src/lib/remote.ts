@@ -271,3 +271,14 @@ export async function markDocSent(id: string) {
   const { error } = await supabase.from("documents").update({ enviado: true }).eq("id", id);
   if (error) throw error;
 }
+
+export async function fetchDocsForClients(clientIds: string[]): Promise<StoredDoc[]> {
+  if (clientIds.length === 0) return [];
+  const { data, error } = await supabase
+    .from("documents")
+    .select("*")
+    .in("client_id", clientIds)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((r) => toDoc(r as DocRow));
+}
