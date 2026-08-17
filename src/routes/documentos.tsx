@@ -203,7 +203,7 @@ function DocumentosPage() {
 
           <div className="grid gap-3 lg:grid-cols-2">
             {analises.map((a) => (
-              <article key={`${a.arquivo}-${i}`} className="panel p-5">
+              <article key={a.id} className="panel p-5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <p className="font-medium">{a.emissor || a.arquivo}</p>
