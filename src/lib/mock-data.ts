@@ -5,6 +5,7 @@ export type Client = {
   name: string;
   doc: string;
   kind: ClientKind;
+  segment: SegmentId;
   city: string;
   balance: number;
   pendingRecon: number;
@@ -14,10 +15,13 @@ export type Client = {
 };
 
 export const clients: Client[] = [
-  { id: "faz-santa-rita", name: "Fazenda Santa Rita", doc: "12.345.678/0001-90", kind: "RURAL", city: "Rio Verde / GO", balance: 1284500, pendingRecon: 12, dueToday: 3, overdue: 1, health: "atencao" },
-  { id: "agro-coop-cerrado", name: "Coop. Agro Cerrado", doc: "98.765.432/0001-11", kind: "RURAL", city: "Luís Eduardo Magalhães / BA", balance: 3410200, pendingRecon: 4, dueToday: 1, overdue: 0, health: "ok" },
-  { id: "prod-jm-oliveira", name: "João M. Oliveira (Produtor)", doc: "123.456.789-00", kind: "PF", city: "Sorriso / MT", balance: 187430, pendingRecon: 21, dueToday: 5, overdue: 4, health: "critico" },
-  { id: "veterinaria-campo", name: "Veterinária Campo Ltda", doc: "45.222.111/0001-08", kind: "PJ", city: "Uberaba / MG", balance: 96210, pendingRecon: 2, dueToday: 0, overdue: 0, health: "ok" },
+  { id: "faz-santa-rita", name: "Fazenda Santa Rita", doc: "12.345.678/0001-90", kind: "RURAL", segment: "agro", city: "Rio Verde / GO", balance: 1284500, pendingRecon: 12, dueToday: 3, overdue: 1, health: "atencao" },
+  { id: "agro-coop-cerrado", name: "Coop. Agro Cerrado", doc: "98.765.432/0001-11", kind: "RURAL", segment: "agro", city: "Luís Eduardo Magalhães / BA", balance: 3410200, pendingRecon: 4, dueToday: 1, overdue: 0, health: "ok" },
+  { id: "prod-jm-oliveira", name: "João M. Oliveira (Produtor)", doc: "123.456.789-00", kind: "PF", segment: "agro", city: "Sorriso / MT", balance: 187430, pendingRecon: 21, dueToday: 5, overdue: 4, health: "critico" },
+  { id: "veterinaria-campo", name: "Veterinária Campo Ltda", doc: "45.222.111/0001-08", kind: "PJ", segment: "saude", city: "Uberaba / MG", balance: 96210, pendingRecon: 2, dueToday: 0, overdue: 0, health: "ok" },
+  { id: "mercantil-boa-praca", name: "Mercantil Boa Praça Ltda", doc: "22.784.116/0001-45", kind: "PJ", segment: "comercio", city: "Goiânia / GO", balance: 428900, pendingRecon: 7, dueToday: 2, overdue: 1, health: "atencao" },
+  { id: "ana-farias-design", name: "Ana Beatriz Farias (MEI)", doc: "987.654.321-00", kind: "PF", segment: "servicos", city: "Palmas / TO", balance: 38750, pendingRecon: 3, dueToday: 1, overdue: 0, health: "ok" },
+  { id: "metalur-tocantins", name: "Metalúrgica Tocantins S/A", doc: "31.900.554/0001-12", kind: "PJ", segment: "industria", city: "Araguaína / TO", balance: 1875300, pendingRecon: 9, dueToday: 4, overdue: 2, health: "critico" },
 ];
 
 export type Commodity = {
