@@ -122,7 +122,8 @@ export function AppShell({
     useActiveClient();
   const { user, users, setUserId, can } = useSession();
   const { theme, toggleTheme } = useTheme();
-  const { loading: authLoading, session, signOut } = useAuth();
+  const { loading: authLoading, session, signOut, fullName, user: authUser } = useAuth();
+  const accountEmail = authUser?.email ?? "";
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -316,16 +317,40 @@ export function AppShell({
               <Badge variant="outline" className="hidden gap-1 border-info/40 text-info sm:flex">
                 <ShieldCheck className="size-3" /> {roleLabel[user.role]}
               </Badge>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => void signOut()}
-                aria-label="Sair da conta"
-                title="Sair"
-              >
-                <LogOut className="size-4" />
-              </Button>
+              <div className="flex items-center gap-2 rounded-md border border-border px-3 py-1.5">
+                <div className="hidden leading-tight sm:block">
+                  <p className="max-w-[14rem] truncate text-xs font-medium">
+                    {fullName || accountEmail || "Usuário"}
+                  </p>
+                  <p className="max-w-[14rem] truncate text-[11px] text-muted-foreground">
+                    {accountEmail}
+                  </p>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={() => void signOut()}
+                  aria-label="Sair da conta"
+                  title="Sair"
+                >
+                  <LogOut className="size-4" />
+                  <span className="text-xs">Sair</span>
+                </Button>
+              </div>
             </div>
+          </div>
+          <div className="flex items-center justify-between gap-2 border-t border-border px-4 py-2 sm:hidden">
+            <span className="min-w-0 truncate text-[11px] text-muted-foreground">
+              {accountEmail || fullName}
+            </span>
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[11px] text-muted-foreground"
+            >
+              <LogOut className="size-3" /> Sair
+            </button>
           </div>
           <nav className="flex gap-1 overflow-x-auto border-t border-border px-2 py-1 lg:hidden">
             {visibleNav.map((item) => (
