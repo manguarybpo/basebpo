@@ -5,6 +5,7 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { useActiveClient } from "@/context/client-context";
+import { useAuth, MASTER_EMAIL } from "@/context/auth-context";
 import {
   fetchAccessPairs,
   fetchUsersWithRoles,
@@ -16,6 +17,7 @@ import { roleLabel, type Role } from "@/lib/roles";
 
 export function ClientAccessPanel() {
   const { clients } = useActiveClient();
+  const { isMaster } = useAuth();
   const [users, setUsers] = useState<AccessUser[]>([]);
   const [pairs, setPairs] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
@@ -76,12 +78,24 @@ export function ClientAccessPanel() {
     );
   }
 
+  if (!isMaster) {
+    return (
+      <div className="panel flex items-start gap-3 p-6 text-sm text-muted-foreground">
+        <ShieldCheck className="mt-0.5 size-4 text-primary" />
+        <span>
+          Somente a conta mestre <strong>{MASTER_EMAIL}</strong> pode autorizar ou remover o acesso
+          de usuários aos clientes.
+        </span>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
       <div className="panel flex flex-wrap items-center gap-3 p-4 text-sm text-muted-foreground">
         <ShieldCheck className="size-4 text-primary" />
-        Autorize ou remova o acesso de cada usuário a cada cliente. Administradores enxergam todos os
-        clientes automaticamente.
+        Autorize ou remova o acesso de cada usuário a cada cliente. Apenas a conta mestre
+        ({MASTER_EMAIL}) pode alterar estas permissões.
       </div>
 
       <div className="max-w-sm">
