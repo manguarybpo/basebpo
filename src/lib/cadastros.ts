@@ -221,10 +221,63 @@ export const bpoChart: Array<{
   },
 ];
 
+/** Plano de contas para pessoas físicas que cuidam das finanças pessoais e da casa. */
+export const personalChart: typeof bpoChart = [
+  {
+    code: "1.01", group: "Rendas", type: "receita", dreLine: "Receita bruta",
+    children: ["Salário líquido", "13º salário", "Férias", "Pró-labore / retirada", "Freelas e bicos", "Aluguel recebido", "Pensão / auxílio recebido", "Restituição de imposto de renda", "Presentes e doações recebidas"],
+  },
+  {
+    code: "1.02", group: "Rendimentos de investimentos", type: "receita", dreLine: "Resultado financeiro",
+    children: ["Rendimento da poupança", "Renda fixa (CDB, Tesouro)", "Dividendos e FIIs", "Cashback e pontos", "Juros recebidos"],
+  },
+  {
+    code: "2.01", group: "Moradia", type: "despesa", dreLine: "Despesas administrativas",
+    children: ["Aluguel", "Prestação do financiamento da casa", "Condomínio", "IPTU", "Energia elétrica", "Água e esgoto", "Gás", "Internet e TV", "Manutenção e reformas", "Móveis e eletrodomésticos", "Seguro residencial"],
+  },
+  {
+    code: "2.02", group: "Alimentação", type: "despesa", dreLine: "Despesas administrativas",
+    children: ["Supermercado", "Feira e hortifrúti", "Açougue", "Padaria", "Delivery e aplicativos", "Restaurantes e lanches", "Café e cantina do trabalho"],
+  },
+  {
+    code: "2.03", group: "Transporte", type: "despesa", dreLine: "Despesas administrativas",
+    children: ["Combustível", "Aplicativos de transporte", "Transporte público", "Prestação do carro / moto", "IPVA e licenciamento", "Seguro do veículo", "Manutenção e revisão", "Pneus", "Estacionamento e pedágio", "Multas"],
+  },
+  {
+    code: "2.04", group: "Saúde e bem-estar", type: "despesa", dreLine: "Despesas administrativas",
+    children: ["Plano de saúde", "Plano odontológico", "Consultas e exames", "Farmácia e medicamentos", "Terapia e psicólogo", "Academia e esportes", "Óculos e lentes"],
+  },
+  {
+    code: "2.05", group: "Educação e família", type: "despesa", dreLine: "Despesas administrativas",
+    children: ["Escola e mensalidade", "Faculdade e pós", "Cursos e idiomas", "Material escolar", "Creche e babá", "Mesada dos filhos", "Pensão alimentícia paga", "Cuidados com pets"],
+  },
+  {
+    code: "2.06", group: "Casa e serviços domésticos", type: "despesa", dreLine: "Despesas administrativas",
+    children: ["Diarista / empregada", "Produtos de limpeza", "Higiene pessoal", "Lavanderia", "Jardinagem e piscina", "Pequenos consertos"],
+  },
+  {
+    code: "2.07", group: "Estilo de vida e lazer", type: "despesa", dreLine: "Despesas comerciais",
+    children: ["Assinaturas de streaming", "Viagens e passeios", "Cinema, shows e eventos", "Roupas e calçados", "Salão e barbearia", "Presentes", "Hobbies", "Doações e dízimo"],
+  },
+  {
+    code: "3.01", group: "Dívidas e despesas financeiras", type: "despesa", dreLine: "Resultado financeiro",
+    children: ["Fatura do cartão de crédito", "Juros do rotativo", "Cheque especial", "Empréstimo pessoal", "Consignado", "Tarifas bancárias", "Juros e multas por atraso", "Renegociação de dívidas"],
+  },
+  {
+    code: "3.02", group: "Impostos e obrigações pessoais", type: "despesa", dreLine: "Impostos e tributos",
+    children: ["Imposto de renda a pagar", "INSS autônomo / MEI", "Taxas e cartório", "Seguros pessoais", "Previdência privada"],
+  },
+  {
+    code: "4.01", group: "Poupança, metas e investimentos", type: "despesa", dreLine: "Movimentações não operacionais",
+    children: ["Reserva de emergência", "Aporte em investimentos", "Meta de viagem", "Meta de imóvel", "Meta de carro", "Entrada / quitação de dívidas", "Transferência entre contas"],
+  },
+];
+
 /** Expande o plano de contas em linhas (grupo + subcategorias). */
-export function buildChart(clientId: string): Category[] {
+export function buildChart(clientId: string, segment?: string): Category[] {
   const rows: Category[] = [];
-  for (const g of bpoChart) {
+  const chart = segment === "pessoal" ? personalChart : bpoChart;
+  for (const g of chart) {
     rows.push({
       id: `${clientId}-${g.code}`,
       clientId,
@@ -283,10 +336,19 @@ const defaultCostCenters: Omit<CostCenter, "id" | "clientId">[] = [
   { code: "3.01", name: "Administrativo", kind: "administrativo", hectares: 0, criteria: "manual", active: true },
 ];
 
-export function seedCategories(clientId: string): Category[] {
-  return buildChart(clientId);
+/** Centros de custo padrão do orçamento pessoal / familiar. */
+const personalCostCenters: Omit<CostCenter, "id" | "clientId">[] = [
+  { code: "1.01", name: "Casa / Família", kind: "produtivo", hectares: 0, criteria: "direto", active: true },
+  { code: "1.02", name: "Pessoal", kind: "produtivo", hectares: 0, criteria: "direto", active: true },
+  { code: "2.01", name: "Filhos e educação", kind: "indireto", hectares: 0, criteria: "manual", active: true },
+  { code: "3.01", name: "Metas e reserva", kind: "administrativo", hectares: 0, criteria: "manual", active: true },
+];
+
+export function seedCategories(clientId: string, segment?: string): Category[] {
+  return buildChart(clientId, segment);
 }
 
-export function seedCostCenters(clientId: string): CostCenter[] {
-  return defaultCostCenters.map((c, i) => ({ ...c, id: `${clientId}-cc-${i + 1}`, clientId }));
+export function seedCostCenters(clientId: string, segment?: string): CostCenter[] {
+  const base = segment === "pessoal" ? personalCostCenters : defaultCostCenters;
+  return base.map((c, i) => ({ ...c, id: `${clientId}-cc-${i + 1}`, clientId }));
 }

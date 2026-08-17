@@ -1,4 +1,4 @@
-export type SegmentId = "agro" | "comercio" | "servicos" | "industria" | "saude";
+export type SegmentId = "agro" | "comercio" | "servicos" | "industria" | "saude" | "pessoal";
 
 export type Segment = {
   id: SegmentId;
@@ -65,6 +65,16 @@ export const segments: Record<SegmentId, Segment> = {
     showCommodities: false,
     terms: { costCenter: "Unidade / Especialidade", unit: "unidade", operation: "Competência" },
     accent: "text-accent",
+  },
+  pessoal: {
+    id: "pessoal",
+    label: "Finanças pessoais e da casa",
+    brand: "BPO Flow · Pessoal",
+    tagline: "Orçamento da família, contas da casa e metas",
+    extraModules: [],
+    showCommodities: false,
+    terms: { costCenter: "Área da vida / Casa", unit: "pessoa", operation: "Mês" },
+    accent: "text-info",
   },
 };
 
