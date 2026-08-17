@@ -21,16 +21,16 @@ export type Party = {
   role: PartyRole;
   kind: PersonKind;
   name: string;
-  tradeName?: string;
+  tradeName?: string | undefined;
   doc: string;
   /** Inscrição estadual / produtor rural */
-  ie?: string;
+  ie?: string | undefined;
   email: string;
   phone: string;
-  photo?: string;
+  photo?: string | undefined;
   address: Address;
   active: boolean;
-  note?: string;
+  note?: string | undefined;
 };
 
 export const initialParties: Party[] = [
