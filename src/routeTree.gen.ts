@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CategoriasRouteImport } from './routes/categorias'
+import { Route as CentrosDeCustoRouteImport } from './routes/centros-de-custo'
 import { Route as ClientesRouteImport } from './routes/clientes'
 import { Route as ConciliacaoRouteImport } from './routes/conciliacao'
 import { Route as DreRouteImport } from './routes/dre'
@@ -27,6 +28,11 @@ const IndexRoute = IndexRouteImport.update({
 const CategoriasRoute = CategoriasRouteImport.update({
   id: '/categorias',
   path: '/categorias',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CentrosDeCustoRoute = CentrosDeCustoRouteImport.update({
+  id: '/centros-de-custo',
+  path: '/centros-de-custo',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ClientesRoute = ClientesRouteImport.update({
@@ -68,6 +74,7 @@ const SafrasRoute = SafrasRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/categorias': typeof CategoriasRoute
+  '/centros-de-custo': typeof CentrosDeCustoRoute
   '/clientes': typeof ClientesRoute
   '/conciliacao': typeof ConciliacaoRoute
   '/dre': typeof DreRoute
@@ -79,6 +86,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/categorias': typeof CategoriasRoute
+  '/centros-de-custo': typeof CentrosDeCustoRoute
   '/clientes': typeof ClientesRoute
   '/conciliacao': typeof ConciliacaoRoute
   '/dre': typeof DreRoute
@@ -91,6 +99,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/categorias': typeof CategoriasRoute
+  '/centros-de-custo': typeof CentrosDeCustoRoute
   '/clientes': typeof ClientesRoute
   '/conciliacao': typeof ConciliacaoRoute
   '/dre': typeof DreRoute
@@ -104,6 +113,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/categorias'
+    | '/centros-de-custo'
     | '/clientes'
     | '/conciliacao'
     | '/dre'
@@ -115,6 +125,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/categorias'
+    | '/centros-de-custo'
     | '/clientes'
     | '/conciliacao'
     | '/dre'
@@ -126,6 +137,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/categorias'
+    | '/centros-de-custo'
     | '/clientes'
     | '/conciliacao'
     | '/dre'
@@ -138,6 +150,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CategoriasRoute: typeof CategoriasRoute
+  CentrosDeCustoRoute: typeof CentrosDeCustoRoute
   ClientesRoute: typeof ClientesRoute
   ConciliacaoRoute: typeof ConciliacaoRoute
   DreRoute: typeof DreRoute
@@ -161,6 +174,13 @@ declare module '@tanstack/react-router' {
       path: '/categorias'
       fullPath: '/categorias'
       preLoaderRoute: typeof CategoriasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/centros-de-custo': {
+      id: '/centros-de-custo'
+      path: '/centros-de-custo'
+      fullPath: '/centros-de-custo'
+      preLoaderRoute: typeof CentrosDeCustoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/clientes': {
@@ -218,6 +238,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CategoriasRoute: CategoriasRoute,
+  CentrosDeCustoRoute: CentrosDeCustoRoute,
   ClientesRoute: ClientesRoute,
   ConciliacaoRoute: ConciliacaoRoute,
   DreRoute: DreRoute,
