@@ -8,6 +8,8 @@ import { ClientScopeNote } from "@/components/ClientScopeNote";
 import { useActiveClient } from "@/context/client-context";
 import { useOperacoes } from "@/context/operacoes-context";
 import { useSession } from "@/context/session-context";
+import { useAuth } from "@/context/auth-context";
+import { fetchDocs, insertDoc, markDocSent, type StoredDoc } from "@/lib/remote";
 import { analisarDocumento, lerExtratoOfx, lerExtratoPdf } from "@/lib/documentos.functions";
 import type { DocumentoIA, ExtratoIA } from "@/lib/documentos.functions";
 import { brl, dateBR } from "@/lib/format";
@@ -30,7 +32,7 @@ export const Route = createFileRoute("/documentos")({
   component: DocumentosPage,
 });
 
-type Analise = DocumentoIA & { arquivo: string; enviado?: boolean };
+type Analise = StoredDoc;
 
 const tipoLabel: Record<string, string> = {
   boleto: "Boleto",
@@ -55,6 +57,7 @@ function toDataUrl(file: File) {
 function DocumentosPage() {
   const { client } = useActiveClient();
   const { user } = useSession();
+  const { user: authUser } = useAuth();
   const { addObligation } = useOperacoes();
   const analisar = useServerFn(analisarDocumento);
   const lerPdf = useServerFn(lerExtratoPdf);
@@ -67,24 +70,18 @@ function DocumentosPage() {
   const [analises, setAnalises] = useState<Analise[]>([]);
   const [extrato, setExtrato] = useState<(ExtratoIA & { arquivo: string }) | null>(null);
 
-  const storageKey = `bpo:docs-ia:${client.id}`;
-
+  // documentos ficam salvos no banco de dados, por cliente
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(storageKey);
-      setAnalises(raw ? (JSON.parse(raw) as Analise[]) : []);
-    } catch {
-      setAnalises([]);
-    }
-  }, [storageKey]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(analises));
-    } catch {
-      /* armazenamento indisponível */
-    }
-  }, [storageKey, analises]);
+    let active = true;
+    void fetchDocs(client.id)
+      .then((rows) => {
+        if (active) setAnalises(rows);
+      })
+      .catch(() => setAnalises([]));
+    return () => {
+      active = false;
+    };
+  }, [client.id]);
 
   const handleDocs = async (files: FileList | null) => {
     if (!files?.length) return;
@@ -93,13 +90,32 @@ function DocumentosPage() {
       try {
         const dataUrl = await toDataUrl(file);
         const out = await analisar({ data: { name: file.name, mime: file.type || "application/pdf", dataUrl } });
-        setAnalises((prev) => [{ ...out, arquivo: file.name }, ...prev]);
-        toast.success(`${file.name} lido pela IA`);
+        const saved = await salvarDoc(out, file.name);
+        setAnalises((prev) => [saved, ...prev]);
+        toast.success(`${file.name} lido pela IA e salvo`);
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Falha ao analisar o documento.");
       }
     }
     setDocsBusy(false);
+  };
+
+  const salvarDoc = async (out: DocumentoIA, arquivo: string): Promise<Analise> => {
+    const base = {
+      arquivo,
+      tipo: out.tipo,
+      emissor: out.emissor,
+      documento: out.documento,
+      valor: out.valor,
+      vencimento: /^\d{4}-\d{2}-\d{2}$/.test(out.vencimento) ? out.vencimento : "",
+      competencia: out.competencia,
+      categoria: out.categoria,
+      linhaDigitavel: out.linhaDigitavel,
+      resumo: out.resumo,
+      confianca: out.confianca,
+    };
+    if (!authUser) return { ...base, id: `tmp-${Date.now()}`, clientId: client.id, enviado: false };
+    return insertDoc(client.id, authUser.id, base);
   };
 
   const handleExtrato = async (file: File | undefined) => {
@@ -120,7 +136,7 @@ function DocumentosPage() {
     setExtBusy(false);
   };
 
-  const encaminhar = (a: Analise, index: number) => {
+  const encaminhar = (a: Analise) => {
     const categoria = (categorias.find((c) => c === a.categoria) ?? "Fornecedor") as Obligation["category"];
     const due = /^\d{4}-\d{2}-\d{2}$/.test(a.vencimento)
       ? a.vencimento
@@ -138,7 +154,8 @@ function DocumentosPage() {
       visibleToClient: true,
       docs: [{ name: a.arquivo, kind: a.tipo === "nf" ? "nf" : a.tipo === "guia" ? "guia" : a.tipo === "boleto" ? "boleto" : "outro" }],
     });
-    setAnalises((prev) => prev.map((p, i) => (i === index ? { ...p, enviado: true } : p)));
+    setAnalises((prev) => prev.map((p) => (p.id === a.id ? { ...p, enviado: true } : p)));
+    void markDocSent(a.id).catch(() => undefined);
     toast.success(`Enviado para Obrigações com vencimento em ${dateBR(due)}`);
   };
 
@@ -185,8 +202,8 @@ function DocumentosPage() {
           </div>
 
           <div className="grid gap-3 lg:grid-cols-2">
-            {analises.map((a, i) => (
-              <article key={`${a.arquivo}-${i}`} className="panel p-5">
+            {analises.map((a) => (
+              <article key={a.id} className="panel p-5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <p className="font-medium">{a.emissor || a.arquivo}</p>
@@ -215,7 +232,7 @@ function DocumentosPage() {
                   className="mt-3"
                   variant={a.enviado ? "secondary" : "default"}
                   disabled={a.enviado}
-                  onClick={() => encaminhar(a, i)}
+                  onClick={() => encaminhar(a)}
                 >
                   <Send className="size-3.5" />
                   {a.enviado ? "Já encaminhado" : "Encaminhar para Obrigações"}

@@ -6,6 +6,9 @@ import { AppShell } from "@/components/AppShell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ClientAccessPanel } from "@/components/ClientAccessPanel";
+import { ClientCreatePanel } from "@/components/ClientCreatePanel";
 import { useSession } from "@/context/session-context";
 import {
   lockedForAdmin,
@@ -48,7 +51,7 @@ function PermissoesPage() {
   return (
     <AppShell
       title="Permissões de acesso"
-      subtitle="Defina quais módulos e rotas cada perfil pode abrir"
+      subtitle="Módulos por perfil, autorização de clientes por usuário e cadastro de novos clientes"
       actions={
         <Button
           variant="outline"
@@ -61,7 +64,21 @@ function PermissoesPage() {
         </Button>
       }
     >
-      <div className="space-y-4">
+      <Tabs defaultValue="modulos">
+        <TabsList className="mb-4">
+          <TabsTrigger value="modulos">Módulos por perfil</TabsTrigger>
+          <TabsTrigger value="acesso">Acesso por cliente</TabsTrigger>
+          <TabsTrigger value="clientes">Criar clientes</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="acesso">
+          <ClientAccessPanel />
+        </TabsContent>
+        <TabsContent value="clientes">
+          <ClientCreatePanel />
+        </TabsContent>
+
+        <TabsContent value="modulos" className="space-y-4">
         <div className="panel flex flex-wrap items-center gap-3 p-4 text-sm text-muted-foreground">
           <ShieldCheck className="size-4 text-primary" />
           As mudanças valem para o menu lateral e também bloqueiam o acesso direto pela URL. Cockpit e
@@ -157,7 +174,8 @@ function PermissoesPage() {
             </Badge>
           ))}
         </div>
-      </div>
+        </TabsContent>
+      </Tabs>
     </AppShell>
   );
 }

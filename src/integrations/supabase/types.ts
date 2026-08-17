@@ -14,6 +14,213 @@ export type Database = {
   }
   public: {
     Tables: {
+      client_access: {
+        Row: {
+          client_id: string
+          created_at: string
+          id: string
+          user_id: string
+        }
+        Insert: {
+          client_id: string
+          created_at?: string
+          id?: string
+          user_id: string
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_access_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      clients: {
+        Row: {
+          active: boolean
+          balance: number
+          city: string
+          created_at: string
+          doc: string
+          due_today: number
+          health: string
+          id: string
+          kind: string
+          name: string
+          overdue: number
+          pending_recon: number
+          segment: string
+          updated_at: string
+        }
+        Insert: {
+          active?: boolean
+          balance?: number
+          city?: string
+          created_at?: string
+          doc?: string
+          due_today?: number
+          health?: string
+          id: string
+          kind?: string
+          name: string
+          overdue?: number
+          pending_recon?: number
+          segment?: string
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          balance?: number
+          city?: string
+          created_at?: string
+          doc?: string
+          due_today?: number
+          health?: string
+          id?: string
+          kind?: string
+          name?: string
+          overdue?: number
+          pending_recon?: number
+          segment?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      documents: {
+        Row: {
+          arquivo: string
+          categoria: string
+          client_id: string
+          competencia: string
+          confianca: number
+          created_at: string
+          created_by: string | null
+          documento: string
+          emissor: string
+          enviado: boolean
+          id: string
+          linha_digitavel: string
+          resumo: string
+          tipo: string
+          updated_at: string
+          valor: number
+          vencimento: string | null
+        }
+        Insert: {
+          arquivo: string
+          categoria?: string
+          client_id: string
+          competencia?: string
+          confianca?: number
+          created_at?: string
+          created_by?: string | null
+          documento?: string
+          emissor?: string
+          enviado?: boolean
+          id?: string
+          linha_digitavel?: string
+          resumo?: string
+          tipo?: string
+          updated_at?: string
+          valor?: number
+          vencimento?: string | null
+        }
+        Update: {
+          arquivo?: string
+          categoria?: string
+          client_id?: string
+          competencia?: string
+          confianca?: number
+          created_at?: string
+          created_by?: string | null
+          documento?: string
+          emissor?: string
+          enviado?: boolean
+          id?: string
+          linha_digitavel?: string
+          resumo?: string
+          tipo?: string
+          updated_at?: string
+          valor?: number
+          vencimento?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "documents_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      obligations: {
+        Row: {
+          amount: number
+          category: string
+          client_id: string
+          competence: string
+          created_at: string
+          created_by: string | null
+          docs: Json
+          due: string
+          id: string
+          responsible: string
+          status: string
+          title: string
+          updated_at: string
+          visible_to_client: boolean
+        }
+        Insert: {
+          amount?: number
+          category?: string
+          client_id: string
+          competence?: string
+          created_at?: string
+          created_by?: string | null
+          docs?: Json
+          due: string
+          id?: string
+          responsible?: string
+          status?: string
+          title: string
+          updated_at?: string
+          visible_to_client?: boolean
+        }
+        Update: {
+          amount?: number
+          category?: string
+          client_id?: string
+          competence?: string
+          created_at?: string
+          created_by?: string | null
+          docs?: Json
+          due?: string
+          id?: string
+          responsible?: string
+          status?: string
+          title?: string
+          updated_at?: string
+          visible_to_client?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "obligations_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           created_at: string
@@ -64,6 +271,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      has_client_access: {
+        Args: { _client_id: string; _user_id: string }
+        Returns: boolean
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

@@ -1,12 +1,13 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  initialObligations,
   initialTasks,
   type Obligation,
   type ObligationDoc,
   type Task,
   type TaskColumn,
 } from "@/lib/operacoes";
+import { useAuth } from "@/context/auth-context";
+import { fetchObligations, insertObligation, updateObligation } from "@/lib/remote";
 
 type Ctx = {
   tasks: Task[];
@@ -21,7 +22,6 @@ type Ctx = {
 const OperacoesContext = createContext<Ctx | null>(null);
 
 const TASKS_KEY = "agrobpo:tasks";
-const OBRIG_KEY = "agrobpo:obrigacoes";
 
 function restore<T>(key: string, fallback: T): T {
   if (typeof window === "undefined") return fallback;
@@ -34,25 +34,41 @@ function restore<T>(key: string, fallback: T): T {
 }
 
 export function OperacoesProvider({ children }: { children: ReactNode }) {
+  const { user: authUser } = useAuth();
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
-  const [obligations, setObligations] = useState<Obligation[]>(initialObligations);
+  const [obligations, setObligations] = useState<Obligation[]>([]);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     setTasks(restore(TASKS_KEY, initialTasks));
-    setObligations(restore(OBRIG_KEY, initialObligations));
     setReady(true);
   }, []);
+
+  // obrigações vêm do banco de dados (não se perdem ao recarregar)
+  useEffect(() => {
+    if (!authUser) {
+      setObligations([]);
+      return;
+    }
+    let active = true;
+    void fetchObligations()
+      .then((rows) => {
+        if (active) setObligations(rows);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [authUser?.id]);
 
   useEffect(() => {
     if (!ready) return;
     try {
       window.localStorage.setItem(TASKS_KEY, JSON.stringify(tasks));
-      window.localStorage.setItem(OBRIG_KEY, JSON.stringify(obligations));
     } catch {
       /* armazenamento indisponível */
     }
-  }, [ready, tasks, obligations]);
+  }, [ready, tasks]);
 
   const value = useMemo<Ctx>(
     () => ({
@@ -61,14 +77,22 @@ export function OperacoesProvider({ children }: { children: ReactNode }) {
       moveTask: (id, column) =>
         setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, column } : t))),
       addTask: (t) => setTasks((prev) => [{ ...t, id: `t${Date.now()}` }, ...prev]),
-      attachDoc: (id, doc) =>
+      attachDoc: (id, doc) => {
+        const next = [...(obligations.find((o) => o.id === id)?.docs ?? []), doc];
         setObligations((prev) =>
-          prev.map((o) => (o.id === id ? { ...o, docs: [...o.docs, doc] } : o)),
-        ),
-      setObligationStatus: (id, status) =>
-        setObligations((prev) => prev.map((o) => (o.id === id ? { ...o, status } : o))),
-      addObligation: (o) =>
-        setObligations((prev) => [{ ...o, id: `ob${Date.now()}` }, ...prev]),
+          prev.map((o) => (o.id === id ? { ...o, docs: next } : o)),
+        );
+        void updateObligation(id, { docs: next }).catch(() => undefined);
+      },
+      setObligationStatus: (id, status) => {
+        setObligations((prev) => prev.map((o) => (o.id === id ? { ...o, status } : o)));
+        void updateObligation(id, { status }).catch(() => undefined);
+      },
+      addObligation: (o) => {
+        void insertObligation(o)
+          .then((saved) => setObligations((prev) => [saved, ...prev]))
+          .catch(() => undefined);
+      },
     }),
     [tasks, obligations],
   );
