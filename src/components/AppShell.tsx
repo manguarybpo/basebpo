@@ -26,7 +26,9 @@ import {
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 
-const navGroups = [
+type NavItem = { to: string; label: string; icon: typeof LayoutDashboard };
+
+const navGroups: { label: string; items: NavItem[] }[] = [
   {
     label: "Operacional",
     items: [
@@ -52,9 +54,9 @@ const navGroups = [
       { to: "/centros-de-custo", label: "Centros de Custo", icon: Boxes },
     ],
   },
-] as const;
+];
 
-const nav = navGroups.flatMap((g) => g.items);
+const nav: NavItem[] = navGroups.flatMap((g) => g.items);
 
 const kindLabel: Record<string, string> = { PF: "Pessoa Física", PJ: "Pessoa Jurídica", RURAL: "Produtor Rural" };
 
