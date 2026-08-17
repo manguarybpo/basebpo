@@ -14,10 +14,13 @@ import { useActiveClient } from "@/context/client-context";
 type Ctx = {
   parties: Party[];
   addParty: (p: Omit<Party, "id" | "clientId">) => void;
+  addParties: (rows: Array<Omit<Party, "id" | "clientId">>) => void;
   categories: Category[];
   addCategory: (c: Omit<Category, "id" | "clientId">) => void;
+  addCategories: (rows: Array<Omit<Category, "id" | "clientId">>) => void;
   costCenters: CostCenter[];
   addCostCenter: (c: Omit<CostCenter, "id" | "clientId">) => void;
+  addCostCenters: (rows: Array<Omit<CostCenter, "id" | "clientId">>) => void;
 };
 
 const CadastrosContext = createContext<Ctx | null>(null);
@@ -71,16 +74,33 @@ export function CadastrosProvider({ children }: { children: ReactNode }) {
         costCenters: inScope(costCenters, seedCostCenters),
         addParty: (p) =>
           setParties((prev) => [{ ...p, clientId: client.id, id: `p${Date.now()}` }, ...prev]),
+        addParties: (rows) =>
+          setParties((prev) => [
+            ...rows.map((p, i) => ({ ...p, clientId: client.id, id: `p${Date.now()}-${i}` })),
+            ...prev,
+          ]),
         addCategory: (c) =>
           setCategories((prev) => [
             ...(prev.some((x) => x.clientId === client.id) ? [] : seedCategories(client.id)),
             { ...c, clientId: client.id, id: `c${Date.now()}` },
             ...prev,
           ]),
+        addCategories: (rows) =>
+          setCategories((prev) => [
+            ...(prev.some((x) => x.clientId === client.id) ? [] : seedCategories(client.id)),
+            ...rows.map((c, i) => ({ ...c, clientId: client.id, id: `c${Date.now()}-${i}` })),
+            ...prev,
+          ]),
         addCostCenter: (c) =>
           setCostCenters((prev) => [
             ...(prev.some((x) => x.clientId === client.id) ? [] : seedCostCenters(client.id)),
             { ...c, clientId: client.id, id: `cc${Date.now()}` },
+            ...prev,
+          ]),
+        addCostCenters: (rows) =>
+          setCostCenters((prev) => [
+            ...(prev.some((x) => x.clientId === client.id) ? [] : seedCostCenters(client.id)),
+            ...rows.map((c, i) => ({ ...c, clientId: client.id, id: `cc${Date.now()}-${i}` })),
             ...prev,
           ]),
       };
