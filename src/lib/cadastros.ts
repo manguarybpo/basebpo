@@ -175,3 +175,28 @@ export const initialCostCenters: CostCenter[] = [
   { id: "cc5", clientId: "faz-santa-rita", code: "2.01", name: "Rateio Indireto", kind: "indireto", hectares: 0, criteria: "hectare", active: true },
   { id: "cc6", clientId: "faz-santa-rita", code: "3.01", name: "Administrativo", kind: "administrativo", hectares: 0, criteria: "manual", active: true },
 ];
+/** Cadastros padrão criados para cada novo cliente do BPO (dados individuais por cliente). */
+const defaultCategories: Omit<Category, "id" | "clientId">[] = [
+  { name: "Receita de vendas", type: "receita", group: "Receita operacional", dreLine: "Receita bruta", active: true },
+  { name: "Receita de serviços", type: "receita", group: "Receita operacional", dreLine: "Receita bruta", active: true },
+  { name: "Receita financeira", type: "receita", group: "Não operacional", dreLine: "Resultado financeiro", active: true },
+  { name: "Fornecedores", type: "despesa", group: "Custo direto", dreLine: "Custos diretos de produção", active: true },
+  { name: "Ocupação e utilidades", type: "despesa", group: "Administrativo", dreLine: "Despesas administrativas", active: true },
+  { name: "Pessoal e encargos", type: "despesa", group: "Administrativo", dreLine: "Despesas administrativas", active: true },
+  { name: "Tarifas bancárias", type: "despesa", group: "Financeiro", dreLine: "Resultado financeiro", active: true },
+  { name: "Impostos e taxas", type: "despesa", group: "Administrativo", dreLine: "Despesas administrativas", active: true },
+];
+
+const defaultCostCenters: Omit<CostCenter, "id" | "clientId">[] = [
+  { code: "1.01", name: "Operação principal", kind: "produtivo", hectares: 0, criteria: "direto", active: true },
+  { code: "2.01", name: "Rateio Indireto", kind: "indireto", hectares: 0, criteria: "manual", active: true },
+  { code: "3.01", name: "Administrativo", kind: "administrativo", hectares: 0, criteria: "manual", active: true },
+];
+
+export function seedCategories(clientId: string): Category[] {
+  return defaultCategories.map((c, i) => ({ ...c, id: `${clientId}-cat-${i + 1}`, clientId }));
+}
+
+export function seedCostCenters(clientId: string): CostCenter[] {
+  return defaultCostCenters.map((c, i) => ({ ...c, id: `${clientId}-cc-${i + 1}`, clientId }));
+}
