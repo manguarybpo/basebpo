@@ -15,24 +15,27 @@ import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { segments } from "@/lib/segments";
+import heroImg from "@/assets/dashboard-hero.jpg";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Cockpit BPO — AgroBPO Flow" },
+      { title: "Painel principal — AgroBPO Flow" },
       {
         name: "description",
         content:
-          "Cockpit multi-cliente para operadores de BPO financeiro: pendências de conciliação, contas a vencer e saldos consolidados do agronegócio.",
+          "Painel multi-cliente para operadores de BPO financeiro: pendências de conciliação, contas a vencer e saldos consolidados da carteira.",
       },
-      { property: "og:title", content: "Cockpit BPO — AgroBPO Flow" },
+      { property: "og:title", content: "Painel principal — AgroBPO Flow" },
       {
         property: "og:description",
         content: "Acompanhe a saúde financeira de todos os seus clientes em um só painel.",
       },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  component: Cockpit,
+  component: PainelPrincipal,
 });
 
 const healthStyle: Record<string, string> = {
@@ -42,7 +45,7 @@ const healthStyle: Record<string, string> = {
 };
 const healthLabel: Record<string, string> = { ok: "Em dia", atencao: "Atenção", critico: "Crítico" };
 
-function Cockpit() {
+function PainelPrincipal() {
   const { client, clients: myClients, setClientId } = useActiveClient();
   const clientEntries = entries.filter((e) => e.clientId === client.id);
   const pending = bankLines.filter((b) => b.clientId === client.id);
@@ -53,9 +56,61 @@ function Cockpit() {
 
   return (
     <AppShell
-      title="Cockpit operacional"
+      title="Painel principal"
       subtitle={`Visão consolidada da carteira e do cliente ativo · ${client.name}`}
     >
+      <section className="panel relative mb-6 overflow-hidden p-0">
+        <img
+          src={heroImg}
+          alt="Vista aérea de campos agrícolas e skyline urbano ao amanhecer"
+          width={1920}
+          height={640}
+          className="absolute inset-0 size-full object-cover"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-background via-background/85 to-background/20" />
+        <div className="relative grid gap-6 p-6 sm:p-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+          <div className="min-w-0">
+            <Badge variant="outline" className="border-primary/40 bg-background/70 text-primary">
+              {segments[client.segment].label}
+            </Badge>
+            <h2 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
+              Bom trabalho, sua carteira está sob controle
+            </h2>
+            <p className="mt-2 max-w-xl text-sm text-muted-foreground">
+              Cliente ativo <strong className="text-foreground">{client.name}</strong> · {client.city}.
+              Acompanhe saldos, conciliação e vencimentos em um só lugar.
+            </p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <Link
+                to="/conciliacao"
+                className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm transition-opacity hover:opacity-90"
+              >
+                Conciliar extratos
+              </Link>
+              <Link
+                to="/lancamentos"
+                className="rounded-md border border-border bg-background/80 px-4 py-2 text-sm font-medium transition-colors hover:bg-secondary"
+              >
+                Novo lançamento
+              </Link>
+              <Link
+                to="/calendario"
+                className="rounded-md border border-border bg-background/80 px-4 py-2 text-sm font-medium transition-colors hover:bg-secondary"
+              >
+                Agenda financeira
+              </Link>
+            </div>
+          </div>
+          <div className="rounded-lg border border-border bg-background/85 p-4 backdrop-blur-sm">
+            <p className="text-xs tracking-wide text-muted-foreground uppercase">Saldo consolidado</p>
+            <p className="num mt-1 text-3xl font-bold">{brl(consolidado)}</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {myClients.length} clientes · {pending.length} itens a conciliar
+            </p>
+          </div>
+        </div>
+      </section>
+
       <Tabs defaultValue="visao">
         <TabsList className="mb-4">
           <TabsTrigger value="visao">Visão geral</TabsTrigger>
