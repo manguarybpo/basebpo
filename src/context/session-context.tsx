@@ -10,6 +10,7 @@ import {
   type UserProfile,
 } from "@/lib/roles";
 import { clients } from "@/lib/mock-data";
+import { useAuth } from "@/context/auth-context";
 
 type Ctx = {
   user: UserProfile;
@@ -28,6 +29,7 @@ const SessionContext = createContext<Ctx | null>(null);
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [userId, setUserIdState] = useState(users[0]!.id);
   const [permissions, setPermissions] = useState<PermissionMatrix>(defaultRolePermissions);
+  const { role: authRole, fullName } = useAuth();
 
   useEffect(() => {
     const saved = window.localStorage.getItem("agrobpo:user");
@@ -47,6 +49,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setUserIdState(id);
     window.localStorage.setItem("agrobpo:user", id);
   };
+
+  // alinha o perfil demonstrativo ao papel real da conta autenticada
+  useEffect(() => {
+    if (!authRole) return;
+    const current = users.find((u) => u.id === userId);
+    if (current?.role === authRole) return;
+    const match = users.find((u) => u.role === authRole);
+    if (match) setUserIdState(match.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authRole]);
 
   const persist = (next: PermissionMatrix) => {
     setPermissions(next);
@@ -68,7 +80,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const resetPermissions = () => persist(defaultRolePermissions);
 
   const value = useMemo<Ctx>(() => {
-    const user = users.find((u) => u.id === userId) ?? users[0]!;
+    const base = users.find((u) => u.id === userId) ?? users[0]!;
+    const user: UserProfile = fullName ? { ...base, name: fullName } : base;
     const allowedClientIds = (user.clientIds ?? clients.map((c) => c.id)).filter((id) =>
       clients.some((c) => c.id === id),
     );
@@ -84,7 +97,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       resetPermissions,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId, permissions]);
+  }, [userId, permissions, fullName]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 
