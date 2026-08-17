@@ -5,6 +5,11 @@ export type ModuleId =
   | "lancamentos"
   | "conciliacao"
   | "safras"
+  | "contratos"
+  | "notas-fiscais"
+  | "boletos"
+  | "agenda"
+  | "obrigacoes"
   | "fluxo"
   | "dre"
   | "clientes"
@@ -17,6 +22,11 @@ export const moduleByPath: Record<string, ModuleId> = {
   "/lancamentos": "lancamentos",
   "/conciliacao": "conciliacao",
   "/safras": "safras",
+  "/contratos": "contratos",
+  "/notas-fiscais": "notas-fiscais",
+  "/boletos": "boletos",
+  "/agenda": "agenda",
+  "/obrigacoes": "obrigacoes",
   "/fluxo-de-caixa": "fluxo",
   "/dre": "dre",
   "/clientes": "clientes",
@@ -26,14 +36,15 @@ export const moduleByPath: Record<string, ModuleId> = {
 };
 
 const all: ModuleId[] = [
-  "cockpit", "lancamentos", "conciliacao", "safras", "fluxo", "dre",
+  "cockpit", "lancamentos", "conciliacao", "safras", "contratos", "notas-fiscais",
+  "boletos", "agenda", "obrigacoes", "fluxo", "dre",
   "clientes", "fornecedores", "categorias", "centros",
 ];
 
 export const rolePermissions: Record<Role, ModuleId[]> = {
   admin: all,
-  bpo: ["cockpit", "lancamentos", "conciliacao", "safras", "fluxo", "dre", "fornecedores", "categorias", "centros"],
-  cliente: ["cockpit", "lancamentos", "fluxo", "dre"],
+  bpo: ["cockpit", "lancamentos", "conciliacao", "safras", "contratos", "notas-fiscais", "boletos", "agenda", "obrigacoes", "fluxo", "dre", "fornecedores", "categorias", "centros"],
+  cliente: ["cockpit", "lancamentos", "obrigacoes", "notas-fiscais", "boletos", "fluxo", "dre"],
 };
 
 export const roleLabel: Record<Role, string> = {
