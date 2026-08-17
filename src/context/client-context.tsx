@@ -70,7 +70,7 @@ export function ClientProvider({ children }: { children: ReactNode }) {
       setScope,
       scopedClientIds: scope === "todos" ? list.map((c) => c.id) : [client.id],
     };
-  }, [clientId, allowedClientIds, scope, overrides]);
+  }, [clientId, allowedClientIds, scope, overrides, storageKey]);
   return <ClientContext.Provider value={value}>{children}</ClientContext.Provider>;
 }
 
