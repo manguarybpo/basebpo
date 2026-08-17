@@ -3,37 +3,61 @@ import {
   initialCategories,
   initialCostCenters,
   initialParties,
+  seedCategories,
+  seedCostCenters,
   type Category,
   type CostCenter,
   type Party,
 } from "@/lib/cadastros";
+import { useActiveClient } from "@/context/client-context";
 
 type Ctx = {
   parties: Party[];
-  addParty: (p: Omit<Party, "id">) => void;
+  addParty: (p: Omit<Party, "id" | "clientId">) => void;
   categories: Category[];
-  addCategory: (c: Omit<Category, "id">) => void;
+  addCategory: (c: Omit<Category, "id" | "clientId">) => void;
   costCenters: CostCenter[];
-  addCostCenter: (c: Omit<CostCenter, "id">) => void;
+  addCostCenter: (c: Omit<CostCenter, "id" | "clientId">) => void;
 };
 
 const CadastrosContext = createContext<Ctx | null>(null);
 
 export function CadastrosProvider({ children }: { children: ReactNode }) {
+  const { client, scopedClientIds } = useActiveClient();
   const [parties, setParties] = useState<Party[]>(initialParties);
   const [categories, setCategories] = useState<Category[]>(initialCategories);
   const [costCenters, setCostCenters] = useState<CostCenter[]>(initialCostCenters);
 
   const value = useMemo<Ctx>(
-    () => ({
-      parties,
-      categories,
-      costCenters,
-      addParty: (p) => setParties((prev) => [{ ...p, id: `p${Date.now()}` }, ...prev]),
-      addCategory: (c) => setCategories((prev) => [{ ...c, id: `c${Date.now()}` }, ...prev]),
-      addCostCenter: (c) => setCostCenters((prev) => [{ ...c, id: `cc${Date.now()}` }, ...prev]),
-    }),
-    [parties, categories, costCenters],
+    () => {
+      const inScope = <T extends { clientId: string }>(rows: T[], seed: (id: string) => T[]) => {
+        const ids = scopedClientIds;
+        const existing = rows.filter((r) => ids.includes(r.clientId));
+        // clientes sem cadastros ainda recebem o plano padrão individual
+        const missing = ids.filter((id) => !rows.some((r) => r.clientId === id));
+        return [...existing, ...missing.flatMap(seed)];
+      };
+      return {
+        parties: parties.filter((p) => scopedClientIds.includes(p.clientId)),
+        categories: inScope(categories, seedCategories),
+        costCenters: inScope(costCenters, seedCostCenters),
+        addParty: (p) =>
+          setParties((prev) => [{ ...p, clientId: client.id, id: `p${Date.now()}` }, ...prev]),
+        addCategory: (c) =>
+          setCategories((prev) => [
+            ...(prev.some((x) => x.clientId === client.id) ? [] : seedCategories(client.id)),
+            { ...c, clientId: client.id, id: `c${Date.now()}` },
+            ...prev,
+          ]),
+        addCostCenter: (c) =>
+          setCostCenters((prev) => [
+            ...(prev.some((x) => x.clientId === client.id) ? [] : seedCostCenters(client.id)),
+            { ...c, clientId: client.id, id: `cc${Date.now()}` },
+            ...prev,
+          ]),
+      };
+    },
+    [parties, categories, costCenters, client.id, scopedClientIds],
   );
 
   return <CadastrosContext.Provider value={value}>{children}</CadastrosContext.Provider>;
