@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Bot, FileUp, Landmark, Loader2, Send, Sparkles } from "lucide-react";
 import { toast } from "sonner";
@@ -66,6 +66,25 @@ function DocumentosPage() {
   const [extBusy, setExtBusy] = useState(false);
   const [analises, setAnalises] = useState<Analise[]>([]);
   const [extrato, setExtrato] = useState<(ExtratoIA & { arquivo: string }) | null>(null);
+
+  const storageKey = `bpo:docs-ia:${client.id}`;
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      setAnalises(raw ? (JSON.parse(raw) as Analise[]) : []);
+    } catch {
+      setAnalises([]);
+    }
+  }, [storageKey]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(analises));
+    } catch {
+      /* armazenamento indisponível */
+    }
+  }, [storageKey, analises]);
 
   const handleDocs = async (files: FileList | null) => {
     if (!files?.length) return;
