@@ -10,19 +10,34 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AgendaRouteImport } from './routes/agenda'
+import { Route as BoletosRouteImport } from './routes/boletos'
 import { Route as CategoriasRouteImport } from './routes/categorias'
 import { Route as CentrosDeCustoRouteImport } from './routes/centros-de-custo'
 import { Route as ClientesRouteImport } from './routes/clientes'
 import { Route as ConciliacaoRouteImport } from './routes/conciliacao'
+import { Route as ContratosRouteImport } from './routes/contratos'
 import { Route as DreRouteImport } from './routes/dre'
 import { Route as FluxoDeCaixaRouteImport } from './routes/fluxo-de-caixa'
 import { Route as FornecedoresRouteImport } from './routes/fornecedores'
 import { Route as LancamentosRouteImport } from './routes/lancamentos'
+import { Route as NotasFiscaisRouteImport } from './routes/notas-fiscais'
+import { Route as ObrigacoesRouteImport } from './routes/obrigacoes'
 import { Route as SafrasRouteImport } from './routes/safras'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgendaRoute = AgendaRouteImport.update({
+  id: '/agenda',
+  path: '/agenda',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BoletosRoute = BoletosRouteImport.update({
+  id: '/boletos',
+  path: '/boletos',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CategoriasRoute = CategoriasRouteImport.update({
@@ -45,6 +60,11 @@ const ConciliacaoRoute = ConciliacaoRouteImport.update({
   path: '/conciliacao',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ContratosRoute = ContratosRouteImport.update({
+  id: '/contratos',
+  path: '/contratos',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DreRoute = DreRouteImport.update({
   id: '/dre',
   path: '/dre',
@@ -65,6 +85,16 @@ const LancamentosRoute = LancamentosRouteImport.update({
   path: '/lancamentos',
   getParentRoute: () => rootRouteImport,
 } as any)
+const NotasFiscaisRoute = NotasFiscaisRouteImport.update({
+  id: '/notas-fiscais',
+  path: '/notas-fiscais',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ObrigacoesRoute = ObrigacoesRouteImport.update({
+  id: '/obrigacoes',
+  path: '/obrigacoes',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SafrasRoute = SafrasRouteImport.update({
   id: '/safras',
   path: '/safras',
@@ -73,90 +103,125 @@ const SafrasRoute = SafrasRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/agenda': typeof AgendaRoute
+  '/boletos': typeof BoletosRoute
   '/categorias': typeof CategoriasRoute
   '/centros-de-custo': typeof CentrosDeCustoRoute
   '/clientes': typeof ClientesRoute
   '/conciliacao': typeof ConciliacaoRoute
+  '/contratos': typeof ContratosRoute
   '/dre': typeof DreRoute
   '/fluxo-de-caixa': typeof FluxoDeCaixaRoute
   '/fornecedores': typeof FornecedoresRoute
   '/lancamentos': typeof LancamentosRoute
+  '/notas-fiscais': typeof NotasFiscaisRoute
+  '/obrigacoes': typeof ObrigacoesRoute
   '/safras': typeof SafrasRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/agenda': typeof AgendaRoute
+  '/boletos': typeof BoletosRoute
   '/categorias': typeof CategoriasRoute
   '/centros-de-custo': typeof CentrosDeCustoRoute
   '/clientes': typeof ClientesRoute
   '/conciliacao': typeof ConciliacaoRoute
+  '/contratos': typeof ContratosRoute
   '/dre': typeof DreRoute
   '/fluxo-de-caixa': typeof FluxoDeCaixaRoute
   '/fornecedores': typeof FornecedoresRoute
   '/lancamentos': typeof LancamentosRoute
+  '/notas-fiscais': typeof NotasFiscaisRoute
+  '/obrigacoes': typeof ObrigacoesRoute
   '/safras': typeof SafrasRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/agenda': typeof AgendaRoute
+  '/boletos': typeof BoletosRoute
   '/categorias': typeof CategoriasRoute
   '/centros-de-custo': typeof CentrosDeCustoRoute
   '/clientes': typeof ClientesRoute
   '/conciliacao': typeof ConciliacaoRoute
+  '/contratos': typeof ContratosRoute
   '/dre': typeof DreRoute
   '/fluxo-de-caixa': typeof FluxoDeCaixaRoute
   '/fornecedores': typeof FornecedoresRoute
   '/lancamentos': typeof LancamentosRoute
+  '/notas-fiscais': typeof NotasFiscaisRoute
+  '/obrigacoes': typeof ObrigacoesRoute
   '/safras': typeof SafrasRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/agenda'
+    | '/boletos'
     | '/categorias'
     | '/centros-de-custo'
     | '/clientes'
     | '/conciliacao'
+    | '/contratos'
     | '/dre'
     | '/fluxo-de-caixa'
     | '/fornecedores'
     | '/lancamentos'
+    | '/notas-fiscais'
+    | '/obrigacoes'
     | '/safras'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/agenda'
+    | '/boletos'
     | '/categorias'
     | '/centros-de-custo'
     | '/clientes'
     | '/conciliacao'
+    | '/contratos'
     | '/dre'
     | '/fluxo-de-caixa'
     | '/fornecedores'
     | '/lancamentos'
+    | '/notas-fiscais'
+    | '/obrigacoes'
     | '/safras'
   id:
     | '__root__'
     | '/'
+    | '/agenda'
+    | '/boletos'
     | '/categorias'
     | '/centros-de-custo'
     | '/clientes'
     | '/conciliacao'
+    | '/contratos'
     | '/dre'
     | '/fluxo-de-caixa'
     | '/fornecedores'
     | '/lancamentos'
+    | '/notas-fiscais'
+    | '/obrigacoes'
     | '/safras'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AgendaRoute: typeof AgendaRoute
+  BoletosRoute: typeof BoletosRoute
   CategoriasRoute: typeof CategoriasRoute
   CentrosDeCustoRoute: typeof CentrosDeCustoRoute
   ClientesRoute: typeof ClientesRoute
   ConciliacaoRoute: typeof ConciliacaoRoute
+  ContratosRoute: typeof ContratosRoute
   DreRoute: typeof DreRoute
   FluxoDeCaixaRoute: typeof FluxoDeCaixaRoute
   FornecedoresRoute: typeof FornecedoresRoute
   LancamentosRoute: typeof LancamentosRoute
+  NotasFiscaisRoute: typeof NotasFiscaisRoute
+  ObrigacoesRoute: typeof ObrigacoesRoute
   SafrasRoute: typeof SafrasRoute
 }
 
@@ -167,6 +232,20 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agenda': {
+      id: '/agenda'
+      path: '/agenda'
+      fullPath: '/agenda'
+      preLoaderRoute: typeof AgendaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/boletos': {
+      id: '/boletos'
+      path: '/boletos'
+      fullPath: '/boletos'
+      preLoaderRoute: typeof BoletosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/categorias': {
@@ -197,6 +276,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConciliacaoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/contratos': {
+      id: '/contratos'
+      path: '/contratos'
+      fullPath: '/contratos'
+      preLoaderRoute: typeof ContratosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/dre': {
       id: '/dre'
       path: '/dre'
@@ -225,6 +311,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LancamentosRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/notas-fiscais': {
+      id: '/notas-fiscais'
+      path: '/notas-fiscais'
+      fullPath: '/notas-fiscais'
+      preLoaderRoute: typeof NotasFiscaisRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/obrigacoes': {
+      id: '/obrigacoes'
+      path: '/obrigacoes'
+      fullPath: '/obrigacoes'
+      preLoaderRoute: typeof ObrigacoesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/safras': {
       id: '/safras'
       path: '/safras'
@@ -237,14 +337,19 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AgendaRoute: AgendaRoute,
+  BoletosRoute: BoletosRoute,
   CategoriasRoute: CategoriasRoute,
   CentrosDeCustoRoute: CentrosDeCustoRoute,
   ClientesRoute: ClientesRoute,
   ConciliacaoRoute: ConciliacaoRoute,
+  ContratosRoute: ContratosRoute,
   DreRoute: DreRoute,
   FluxoDeCaixaRoute: FluxoDeCaixaRoute,
   FornecedoresRoute: FornecedoresRoute,
   LancamentosRoute: LancamentosRoute,
+  NotasFiscaisRoute: NotasFiscaisRoute,
+  ObrigacoesRoute: ObrigacoesRoute,
   SafrasRoute: SafrasRoute,
 }
 export const routeTree = rootRouteImport

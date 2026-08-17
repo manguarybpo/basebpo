@@ -14,6 +14,7 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 import { ClientProvider } from "../context/client-context";
 import { SessionProvider } from "../context/session-context";
 import { CadastrosProvider } from "../context/cadastros-context";
+import { OperacoesProvider } from "../context/operacoes-context";
 import { Toaster } from "../components/ui/sonner";
 
 function NotFoundComponent() {
@@ -139,9 +140,11 @@ function RootComponent() {
       <SessionProvider>
         <ClientProvider>
         <CadastrosProvider>
+        <OperacoesProvider>
         {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
         <Outlet />
         <Toaster position="top-right" />
+        </OperacoesProvider>
         </CadastrosProvider>
         </ClientProvider>
       </SessionProvider>

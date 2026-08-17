@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { segments } from "@/lib/segments";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -252,6 +253,7 @@ function Cockpit() {
                 <TableRow>
                   <TableHead>Cliente</TableHead>
                   <TableHead>Documento</TableHead>
+                  <TableHead>Nicho</TableHead>
                   <TableHead className="text-right">Saldo consolidado</TableHead>
                   <TableHead className="text-right">A conciliar</TableHead>
                   <TableHead>Status conciliação</TableHead>
@@ -267,6 +269,11 @@ function Cockpit() {
                     <TableRow key={c.id} className={c.id === client.id ? "bg-secondary/40" : ""}>
                       <TableCell className="font-medium">{c.name}</TableCell>
                       <TableCell className="num text-xs text-muted-foreground">{c.doc}</TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className="text-muted-foreground">
+                          {segments[c.segment].label}
+                        </Badge>
+                      </TableCell>
                       <TableCell className="num text-right">{brl(c.balance)}</TableCell>
                       <TableCell className="num text-right">{c.pendingRecon}</TableCell>
                       <TableCell>

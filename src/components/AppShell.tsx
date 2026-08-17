@@ -14,11 +14,18 @@ import {
   Boxes,
   ShieldCheck,
   Lock,
+  FileSignature,
+  ReceiptText,
+  Barcode,
+  KanbanSquare,
+  ClipboardList,
+  Layers,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useActiveClient } from "@/context/client-context";
 import { commodities } from "@/lib/mock-data";
 import { num } from "@/lib/format";
+import { segmentList, type SegmentId } from "@/lib/segments";
 import {
   Select,
   SelectContent,
@@ -30,7 +37,14 @@ import { Badge } from "@/components/ui/badge";
 import { useSession } from "@/context/session-context";
 import { moduleByPath, roleLabel, type ModuleId } from "@/lib/roles";
 
-type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; module: ModuleId };
+type NavItem = {
+  to: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+  module: ModuleId;
+  /** quando definido, o item só aparece para clientes destes nichos */
+  segments?: SegmentId[];
+};
 
 const navGroups: { label: string; items: NavItem[] }[] = [
   {
@@ -39,7 +53,17 @@ const navGroups: { label: string; items: NavItem[] }[] = [
       { to: "/", label: "Cockpit", icon: LayoutDashboard, module: "cockpit" },
       { to: "/lancamentos", label: "Lançamentos", icon: ArrowLeftRight, module: "lancamentos" },
       { to: "/conciliacao", label: "Conciliação", icon: Landmark, module: "conciliacao" },
-      { to: "/safras", label: "Safras & Glebas", icon: Sprout, module: "safras" },
+      { to: "/safras", label: "Safras & Glebas", icon: Sprout, module: "safras", segments: ["agro"] },
+      { to: "/agenda", label: "Agenda do operador", icon: KanbanSquare, module: "agenda" },
+    ],
+  },
+  {
+    label: "Documentos & Obrigações",
+    items: [
+      { to: "/contratos", label: "Contratos", icon: FileSignature, module: "contratos" },
+      { to: "/notas-fiscais", label: "Notas fiscais", icon: ReceiptText, module: "notas-fiscais" },
+      { to: "/boletos", label: "Boletos", icon: Barcode, module: "boletos" },
+      { to: "/obrigacoes", label: "Obrigações financeiras", icon: ClipboardList, module: "obrigacoes" },
     ],
   },
   {
@@ -73,13 +97,18 @@ export function AppShell({
   actions?: ReactNode;
   children: ReactNode;
 }) {
-  const { client, clients, setClientId } = useActiveClient();
+  const { client, clients, setClientId, segment, setSegment, scope, setScope } = useActiveClient();
   const { user, users, setUserId, can } = useSession();
   const pathname = useRouterState({ select: (st) => st.location.pathname });
   const currentModule = moduleByPath[pathname];
   const allowed = !currentModule || can(currentModule);
   const visibleGroups = navGroups
-    .map((g) => ({ ...g, items: g.items.filter((i) => can(i.module)) }))
+    .map((g) => ({
+      ...g,
+      items: g.items.filter(
+        (i) => can(i.module) && (!i.segments || i.segments.includes(client.segment)),
+      ),
+    }))
     .filter((g) => g.items.length);
   const visibleNav = visibleGroups.flatMap((g) => g.items);
 
@@ -88,11 +117,11 @@ export function AppShell({
       <aside className="fixed inset-y-0 left-0 hidden w-60 flex-col border-r border-sidebar-border bg-sidebar lg:flex">
         <div className="flex items-center gap-2 px-5 py-5">
           <span className="flex size-9 items-center justify-center rounded-md bg-primary text-primary-foreground">
-            <Leaf className="size-5" />
+            {client.segment === "agro" ? <Leaf className="size-5" /> : <Layers className="size-5" />}
           </span>
           <div className="leading-tight">
-            <p className="font-display text-sm font-bold text-sidebar-foreground">AgroBPO Flow</p>
-            <p className="text-[11px] text-muted-foreground">BPO Financeiro</p>
+            <p className="font-display text-sm font-bold text-sidebar-foreground">{segment.brand}</p>
+            <p className="text-[11px] text-muted-foreground">{segment.tagline}</p>
           </div>
         </div>
         <nav className="flex-1 space-y-4 overflow-y-auto px-3 pb-4">
@@ -115,25 +144,37 @@ export function AppShell({
             </div>
           ))}
         </nav>
-        <div className="m-3 rounded-md border border-sidebar-border bg-sidebar-accent/40 p-3">
-          <p className="mb-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-            Cotações de hoje
-          </p>
-          <ul className="space-y-1.5">
-            {commodities.map((c) => (
-              <li key={c.id} className="flex items-center justify-between text-xs">
-                <span className="text-sidebar-foreground">{c.name}</span>
-                <span className="num flex items-center gap-1.5">
-                  R$ {num(c.price)}
-                  <span className={c.change >= 0 ? "text-success" : "text-destructive"}>
-                    {c.change >= 0 ? "+" : ""}
-                    {num(c.change, 1)}%
+        {segment.showCommodities ? (
+          <div className="m-3 rounded-md border border-sidebar-border bg-sidebar-accent/40 p-3">
+            <p className="mb-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+              Cotações de hoje
+            </p>
+            <ul className="space-y-1.5">
+              {commodities.map((c) => (
+                <li key={c.id} className="flex items-center justify-between text-xs">
+                  <span className="text-sidebar-foreground">{c.name}</span>
+                  <span className="num flex items-center gap-1.5">
+                    R$ {num(c.price)}
+                    <span className={c.change >= 0 ? "text-success" : "text-destructive"}>
+                      {c.change >= 0 ? "+" : ""}
+                      {num(c.change, 1)}%
+                    </span>
                   </span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <div className="m-3 rounded-md border border-sidebar-border bg-sidebar-accent/40 p-3">
+            <p className="mb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+              Nicho do cliente
+            </p>
+            <p className="text-sm font-medium text-sidebar-foreground">{segment.label}</p>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Centro de custo tratado como “{segment.terms.costCenter}”.
+            </p>
+          </div>
+        )}
       </aside>
 
       <div className="lg:pl-60">
@@ -159,6 +200,30 @@ export function AppShell({
             <Badge variant="outline" className="border-primary/40 text-primary">
               Cliente ativo
             </Badge>
+            <Select value={client.segment} onValueChange={(v) => setSegment(v as SegmentId)}>
+              <SelectTrigger className="h-11 w-auto min-w-[11rem]" aria-label="Nicho do cliente">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {segmentList.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    <span className="flex flex-col items-start">
+                      <span className="font-medium">{s.label}</span>
+                      <span className="text-xs text-muted-foreground">{s.tagline}</span>
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={scope} onValueChange={(v) => setScope(v as "ativo" | "todos")}>
+              <SelectTrigger className="h-11 w-auto min-w-[12rem]" aria-label="Filtro de cliente">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ativo">Somente cliente ativo</SelectItem>
+                <SelectItem value="todos">Toda a carteira</SelectItem>
+              </SelectContent>
+            </Select>
             <span className="hidden text-xs text-muted-foreground md:inline">{client.city}</span>
             <div className="ml-auto flex items-center gap-3">
               <button
