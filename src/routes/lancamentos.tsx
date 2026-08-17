@@ -2,6 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { FileText, Paperclip, Plus, Repeat, Sprout } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { ImportExport } from "@/components/ImportExport";
+import { parseNumber } from "@/lib/csv";
 import { useActiveClient } from "@/context/client-context";
 import { commodities, entries, type Entry } from "@/lib/mock-data";
 import { brl, dateBR, maskCurrency, maskDate, num } from "@/lib/format";
@@ -49,10 +51,11 @@ export const Route = createFileRoute("/lancamentos")({
 function Lancamentos() {
   const { client } = useActiveClient();
   const [tab, setTab] = useState<"todos" | "pagar" | "receber">("todos");
+  const [imported, setImported] = useState<Entry[]>([]);
+  const all = useMemo(() => [...imported, ...entries], [imported]);
   const list = useMemo(
-    () =>
-      entries.filter((e) => e.clientId === client.id && (tab === "todos" || e.type === tab)),
-    [client.id, tab],
+    () => all.filter((e) => e.clientId === client.id && (tab === "todos" || e.type === tab)),
+    [all, client.id, tab],
   );
   const [selected, setSelected] = useState<Entry | null>(list[0] ?? null);
   const current = list.find((e) => e.id === selected?.id) ?? list[0] ?? null;
@@ -61,7 +64,71 @@ function Lancamentos() {
     <AppShell
       title="Lançamentos"
       subtitle="Contas a pagar e a receber do cliente ativo, com prévia de anexo em split-screen"
-      actions={<NovoLancamento />}
+      actions={
+        <div className="flex flex-wrap gap-2">
+          <ImportExport
+            entity="lancamentos"
+            headers={["tipo", "descricao", "favorecido", "categoria", "centro_de_custo", "vencimento", "valor", "status", "recorrencia"]}
+            sample={[
+              { tipo: "pagar", descricao: "Diesel S10 — 5.000 L", favorecido: "Posto Trevo", categoria: "Diesel S10", centro_de_custo: "Rateio Indireto", vencimento: "25/09/2026", valor: "31.200,00", status: "aberto", recorrencia: "" },
+              { tipo: "pagar", descricao: "Pró-labore sócio 1", favorecido: "João M. Oliveira", categoria: "Pró-labore", centro_de_custo: "Administrativo", vencimento: "05/09/2026", valor: "18.000,00", status: "aberto", recorrencia: "Mensal" },
+              { tipo: "receber", descricao: "Venda de grãos lote 12", favorecido: "Cargill Agrícola", categoria: "Venda de grãos", centro_de_custo: "Soja 25/26", vencimento: "30/09/2026", valor: "420.000,00", status: "aberto", recorrencia: "" },
+            ]}
+            exportRows={() =>
+              all
+                .filter((e) => e.clientId === client.id)
+                .map((e) => ({
+                  tipo: e.type,
+                  descricao: e.description,
+                  favorecido: e.counterparty,
+                  categoria: e.category,
+                  centro_de_custo: e.costCenter,
+                  vencimento: dateBR(e.due),
+                  valor: e.amount.toFixed(2).replace(".", ","),
+                  status: e.status,
+                  recorrencia: e.recurring ?? "",
+                }))
+            }
+            onImport={(rows) => {
+              const errors: string[] = [];
+              const parsed: Entry[] = [];
+              rows.forEach((r, i) => {
+                const description = (r["descricao"] ?? "").trim();
+                const amount = parseNumber(r["valor"] ?? "");
+                if (!description) {
+                  errors.push(`Linha ${i + 2}: coluna "descricao" obrigatória`);
+                  return;
+                }
+                if (amount <= 0) {
+                  errors.push(`Linha ${i + 2}: valor inválido`);
+                  return;
+                }
+                const raw = (r["vencimento"] ?? "").trim();
+                const due = /^\d{2}\/\d{2}\/\d{4}$/.test(raw)
+                  ? `${raw.slice(6, 10)}-${raw.slice(3, 5)}-${raw.slice(0, 2)}`
+                  : raw;
+                const statusRaw = (r["status"] ?? "aberto").toLowerCase();
+                parsed.push({
+                  id: `imp-${Date.now()}-${i}`,
+                  clientId: client.id,
+                  type: (r["tipo"] ?? "pagar").toLowerCase() === "receber" ? "receber" : "pagar",
+                  description,
+                  counterparty: (r["favorecido"] ?? "").trim(),
+                  category: (r["categoria"] ?? "").trim(),
+                  costCenter: (r["centro_de_custo"] ?? "").trim(),
+                  due,
+                  amount,
+                  status: (["aberto", "pago", "atrasado"].includes(statusRaw) ? statusRaw : "aberto") as Entry["status"],
+                  ...((r["recorrencia"] ?? "").trim() ? { recurring: (r["recorrencia"] ?? "").trim() } : {}),
+                });
+              });
+              if (parsed.length) setImported((prev) => [...parsed, ...prev]);
+              return { imported: parsed.length, errors };
+            }}
+          />
+          <NovoLancamento />
+        </div>
+      }
     >
       <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)} className="mb-4">
         <TabsList>

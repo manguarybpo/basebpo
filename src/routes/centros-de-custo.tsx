@@ -3,6 +3,9 @@ import { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
+import { ImportExport } from "@/components/ImportExport";
+import { parseBool, parseNumber } from "@/lib/csv";
+import type { CostCenter } from "@/lib/cadastros";
 import { useCadastros } from "@/context/cadastros-context";
 import { brl, num } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
@@ -49,7 +52,7 @@ export const Route = createFileRoute("/centros-de-custo")({
 const kindLabel = { produtivo: "Produtivo", indireto: "Indireto", administrativo: "Administrativo" } as const;
 
 function CentrosPage() {
-  const { costCenters } = useCadastros();
+  const { costCenters, addCostCenters } = useCadastros();
   const [despesa, setDespesa] = useState(74880);
 
   const produtivos = costCenters.filter((c) => c.kind === "produtivo" && c.active);
@@ -68,7 +71,52 @@ function CentrosPage() {
     <AppShell
       title="Centros de custo"
       subtitle="Estrutura de apropriação e simulação de rateio por hectare"
-      actions={<NovoCentro />}
+      actions={
+        <div className="flex flex-wrap gap-2">
+          <ImportExport
+            entity="centros-de-custo"
+            headers={["codigo", "nome", "tipo", "hectares", "criterio_rateio", "ativo"]}
+            sample={[
+              { codigo: "1.05", nome: "Soja 26/27 · Gleba Sul", tipo: "produtivo", hectares: "450", criterio_rateio: "hectare", ativo: "sim" },
+              { codigo: "3.02", nome: "Comercial", tipo: "administrativo", hectares: "0", criterio_rateio: "manual", ativo: "sim" },
+            ]}
+            exportRows={() =>
+              costCenters.map((c) => ({
+                codigo: c.code,
+                nome: c.name,
+                tipo: c.kind,
+                hectares: c.hectares,
+                criterio_rateio: c.criteria,
+                ativo: c.active ? "sim" : "nao",
+              }))
+            }
+            onImport={(rows) => {
+              const errors: string[] = [];
+              const parsed: Array<Omit<CostCenter, "id" | "clientId">> = [];
+              rows.forEach((r, i) => {
+                const name = (r["nome"] ?? "").trim();
+                if (name.length < 2) {
+                  errors.push(`Linha ${i + 2}: coluna "nome" obrigatória`);
+                  return;
+                }
+                const kindRaw = (r["tipo"] ?? "produtivo").toLowerCase();
+                const critRaw = (r["criterio_rateio"] ?? "hectare").toLowerCase();
+                parsed.push({
+                  code: (r["codigo"] ?? "").trim() || `9.${String(i + 1).padStart(2, "0")}`,
+                  name,
+                  kind: (["produtivo", "indireto", "administrativo"].includes(kindRaw) ? kindRaw : "produtivo") as CostCenter["kind"],
+                  hectares: parseNumber(r["hectares"] ?? "0"),
+                  criteria: (["hectare", "direto", "manual"].includes(critRaw) ? critRaw : "manual") as CostCenter["criteria"],
+                  active: parseBool(r["ativo"] ?? "sim"),
+                });
+              });
+              if (parsed.length) addCostCenters(parsed);
+              return { imported: parsed.length, errors };
+            }}
+          />
+          <NovoCentro />
+        </div>
+      }
     >
       <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
         <div className="panel overflow-hidden">
