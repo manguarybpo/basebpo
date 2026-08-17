@@ -26,6 +26,7 @@ import { Route as FornecedoresRouteImport } from './routes/fornecedores'
 import { Route as LancamentosRouteImport } from './routes/lancamentos'
 import { Route as NotasFiscaisRouteImport } from './routes/notas-fiscais'
 import { Route as ObrigacoesRouteImport } from './routes/obrigacoes'
+import { Route as PainelRouteImport } from './routes/painel'
 import { Route as PermissoesRouteImport } from './routes/permissoes'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SafrasRouteImport } from './routes/safras'
@@ -115,6 +116,11 @@ const ObrigacoesRoute = ObrigacoesRouteImport.update({
   path: '/obrigacoes',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PainelRoute = PainelRouteImport.update({
+  id: '/painel',
+  path: '/painel',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PermissoesRoute = PermissoesRouteImport.update({
   id: '/permissoes',
   path: '/permissoes',
@@ -149,6 +155,7 @@ export interface FileRoutesByFullPath {
   '/lancamentos': typeof LancamentosRoute
   '/notas-fiscais': typeof NotasFiscaisRoute
   '/obrigacoes': typeof ObrigacoesRoute
+  '/painel': typeof PainelRoute
   '/permissoes': typeof PermissoesRoute
   '/reset-password': typeof ResetPasswordRoute
   '/safras': typeof SafrasRoute
@@ -171,6 +178,7 @@ export interface FileRoutesByTo {
   '/lancamentos': typeof LancamentosRoute
   '/notas-fiscais': typeof NotasFiscaisRoute
   '/obrigacoes': typeof ObrigacoesRoute
+  '/painel': typeof PainelRoute
   '/permissoes': typeof PermissoesRoute
   '/reset-password': typeof ResetPasswordRoute
   '/safras': typeof SafrasRoute
@@ -194,6 +202,7 @@ export interface FileRoutesById {
   '/lancamentos': typeof LancamentosRoute
   '/notas-fiscais': typeof NotasFiscaisRoute
   '/obrigacoes': typeof ObrigacoesRoute
+  '/painel': typeof PainelRoute
   '/permissoes': typeof PermissoesRoute
   '/reset-password': typeof ResetPasswordRoute
   '/safras': typeof SafrasRoute
@@ -218,6 +227,7 @@ export interface FileRouteTypes {
     | '/lancamentos'
     | '/notas-fiscais'
     | '/obrigacoes'
+    | '/painel'
     | '/permissoes'
     | '/reset-password'
     | '/safras'
@@ -240,6 +250,7 @@ export interface FileRouteTypes {
     | '/lancamentos'
     | '/notas-fiscais'
     | '/obrigacoes'
+    | '/painel'
     | '/permissoes'
     | '/reset-password'
     | '/safras'
@@ -262,6 +273,7 @@ export interface FileRouteTypes {
     | '/lancamentos'
     | '/notas-fiscais'
     | '/obrigacoes'
+    | '/painel'
     | '/permissoes'
     | '/reset-password'
     | '/safras'
@@ -285,6 +297,7 @@ export interface RootRouteChildren {
   LancamentosRoute: typeof LancamentosRoute
   NotasFiscaisRoute: typeof NotasFiscaisRoute
   ObrigacoesRoute: typeof ObrigacoesRoute
+  PainelRoute: typeof PainelRoute
   PermissoesRoute: typeof PermissoesRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SafrasRoute: typeof SafrasRoute
@@ -411,6 +424,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ObrigacoesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/painel': {
+      id: '/painel'
+      path: '/painel'
+      fullPath: '/painel'
+      preLoaderRoute: typeof PainelRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/permissoes': {
       id: '/permissoes'
       path: '/permissoes'
@@ -453,6 +473,7 @@ const rootRouteChildren: RootRouteChildren = {
   LancamentosRoute: LancamentosRoute,
   NotasFiscaisRoute: NotasFiscaisRoute,
   ObrigacoesRoute: ObrigacoesRoute,
+  PainelRoute: PainelRoute,
   PermissoesRoute: PermissoesRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SafrasRoute: SafrasRoute,
