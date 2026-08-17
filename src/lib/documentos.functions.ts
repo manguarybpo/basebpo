@@ -17,6 +17,9 @@ const TextInput = z.object({
 const SYSTEM_DOC = `Você é um analista financeiro de um BPO brasileiro.
 Leia o documento anexado e devolva SOMENTE um JSON com as chaves:
 {"tipo":"boleto|nf|guia|contrato|recibo|outro","emissor":"","documento":"","valor":0,"vencimento":"AAAA-MM-DD","emissao":"AAAA-MM-DD","competencia":"MM/AAAA","linhaDigitavel":"","categoria":"Tributo|Folha|Fornecedor|Financiamento|Taxa","resumo":"","confianca":0.0}
+Classifique como "guia" as contas de consumo (água, energia, telefone), taxas públicas, alvarás e tributos (DAS, DARF, FGTS, INSS, ISS).
+Alvarás e taxas municipais usam categoria "Taxa"; tributos federais/estaduais usam "Tributo"; contas de consumo usam "Fornecedor".
+Recibos de serviço usam tipo "recibo" e, sem vencimento explícito, repita a data de emissão em "vencimento".
 Valores em número (ponto decimal). Campos desconhecidos vão como "" ou 0.`;
 
 const SYSTEM_EXTRATO = `Você lê extratos bancários brasileiros. Devolva SOMENTE um JSON:
