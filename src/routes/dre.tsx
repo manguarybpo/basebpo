@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { useActiveClient } from "@/context/client-context";
@@ -67,9 +67,8 @@ function Dre() {
               const expandable = Boolean(line.children?.length);
               const isOpen = open.includes(line.id);
               return (
-                <>
+                <Fragment key={line.id}>
                   <tr
-                    key={line.id}
                     onClick={() => expandable && toggle(line.id)}
                     className={`${expandable ? "cursor-pointer hover:bg-secondary/50" : ""} ${line.level === 0 ? "bg-surface-2/60 font-semibold" : ""}`}
                   >
@@ -106,7 +105,7 @@ function Dre() {
                         </tr>
                       ))
                     : null}
-                </>
+                </Fragment>
               );
             })}
           </tbody>
