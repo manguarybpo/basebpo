@@ -10,15 +10,34 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as CategoriasRouteImport } from './routes/categorias'
+import { Route as CentrosDeCustoRouteImport } from './routes/centros-de-custo'
+import { Route as ClientesRouteImport } from './routes/clientes'
 import { Route as ConciliacaoRouteImport } from './routes/conciliacao'
 import { Route as DreRouteImport } from './routes/dre'
 import { Route as FluxoDeCaixaRouteImport } from './routes/fluxo-de-caixa'
+import { Route as FornecedoresRouteImport } from './routes/fornecedores'
 import { Route as LancamentosRouteImport } from './routes/lancamentos'
 import { Route as SafrasRouteImport } from './routes/safras'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CategoriasRoute = CategoriasRouteImport.update({
+  id: '/categorias',
+  path: '/categorias',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CentrosDeCustoRoute = CentrosDeCustoRouteImport.update({
+  id: '/centros-de-custo',
+  path: '/centros-de-custo',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClientesRoute = ClientesRouteImport.update({
+  id: '/clientes',
+  path: '/clientes',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConciliacaoRoute = ConciliacaoRouteImport.update({
@@ -36,6 +55,11 @@ const FluxoDeCaixaRoute = FluxoDeCaixaRouteImport.update({
   path: '/fluxo-de-caixa',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FornecedoresRoute = FornecedoresRouteImport.update({
+  id: '/fornecedores',
+  path: '/fornecedores',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LancamentosRoute = LancamentosRouteImport.update({
   id: '/lancamentos',
   path: '/lancamentos',
@@ -49,26 +73,38 @@ const SafrasRoute = SafrasRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/categorias': typeof CategoriasRoute
+  '/centros-de-custo': typeof CentrosDeCustoRoute
+  '/clientes': typeof ClientesRoute
   '/conciliacao': typeof ConciliacaoRoute
   '/dre': typeof DreRoute
   '/fluxo-de-caixa': typeof FluxoDeCaixaRoute
+  '/fornecedores': typeof FornecedoresRoute
   '/lancamentos': typeof LancamentosRoute
   '/safras': typeof SafrasRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/categorias': typeof CategoriasRoute
+  '/centros-de-custo': typeof CentrosDeCustoRoute
+  '/clientes': typeof ClientesRoute
   '/conciliacao': typeof ConciliacaoRoute
   '/dre': typeof DreRoute
   '/fluxo-de-caixa': typeof FluxoDeCaixaRoute
+  '/fornecedores': typeof FornecedoresRoute
   '/lancamentos': typeof LancamentosRoute
   '/safras': typeof SafrasRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/categorias': typeof CategoriasRoute
+  '/centros-de-custo': typeof CentrosDeCustoRoute
+  '/clientes': typeof ClientesRoute
   '/conciliacao': typeof ConciliacaoRoute
   '/dre': typeof DreRoute
   '/fluxo-de-caixa': typeof FluxoDeCaixaRoute
+  '/fornecedores': typeof FornecedoresRoute
   '/lancamentos': typeof LancamentosRoute
   '/safras': typeof SafrasRoute
 }
@@ -76,34 +112,50 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/categorias'
+    | '/centros-de-custo'
+    | '/clientes'
     | '/conciliacao'
     | '/dre'
     | '/fluxo-de-caixa'
+    | '/fornecedores'
     | '/lancamentos'
     | '/safras'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/categorias'
+    | '/centros-de-custo'
+    | '/clientes'
     | '/conciliacao'
     | '/dre'
     | '/fluxo-de-caixa'
+    | '/fornecedores'
     | '/lancamentos'
     | '/safras'
   id:
     | '__root__'
     | '/'
+    | '/categorias'
+    | '/centros-de-custo'
+    | '/clientes'
     | '/conciliacao'
     | '/dre'
     | '/fluxo-de-caixa'
+    | '/fornecedores'
     | '/lancamentos'
     | '/safras'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  CategoriasRoute: typeof CategoriasRoute
+  CentrosDeCustoRoute: typeof CentrosDeCustoRoute
+  ClientesRoute: typeof ClientesRoute
   ConciliacaoRoute: typeof ConciliacaoRoute
   DreRoute: typeof DreRoute
   FluxoDeCaixaRoute: typeof FluxoDeCaixaRoute
+  FornecedoresRoute: typeof FornecedoresRoute
   LancamentosRoute: typeof LancamentosRoute
   SafrasRoute: typeof SafrasRoute
 }
@@ -115,6 +167,27 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/categorias': {
+      id: '/categorias'
+      path: '/categorias'
+      fullPath: '/categorias'
+      preLoaderRoute: typeof CategoriasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/centros-de-custo': {
+      id: '/centros-de-custo'
+      path: '/centros-de-custo'
+      fullPath: '/centros-de-custo'
+      preLoaderRoute: typeof CentrosDeCustoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/clientes': {
+      id: '/clientes'
+      path: '/clientes'
+      fullPath: '/clientes'
+      preLoaderRoute: typeof ClientesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/conciliacao': {
@@ -138,6 +211,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FluxoDeCaixaRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/fornecedores': {
+      id: '/fornecedores'
+      path: '/fornecedores'
+      fullPath: '/fornecedores'
+      preLoaderRoute: typeof FornecedoresRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/lancamentos': {
       id: '/lancamentos'
       path: '/lancamentos'
@@ -157,9 +237,13 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  CategoriasRoute: CategoriasRoute,
+  CentrosDeCustoRoute: CentrosDeCustoRoute,
+  ClientesRoute: ClientesRoute,
   ConciliacaoRoute: ConciliacaoRoute,
   DreRoute: DreRoute,
   FluxoDeCaixaRoute: FluxoDeCaixaRoute,
+  FornecedoresRoute: FornecedoresRoute,
   LancamentosRoute: LancamentosRoute,
   SafrasRoute: SafrasRoute,
 }
