@@ -18,6 +18,8 @@ export type Address = {
 
 export type Party = {
   id: string;
+  /** cadastro pertence a um único cliente do BPO */
+  clientId: string;
   role: PartyRole;
   kind: PersonKind;
   name: string;
