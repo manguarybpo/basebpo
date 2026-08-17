@@ -336,6 +336,14 @@ const defaultCostCenters: Omit<CostCenter, "id" | "clientId">[] = [
   { code: "3.01", name: "Administrativo", kind: "administrativo", hectares: 0, criteria: "manual", active: true },
 ];
 
+/** Centros de custo padrão do orçamento pessoal / familiar. */
+const personalCostCenters: Omit<CostCenter, "id" | "clientId">[] = [
+  { code: "1.01", name: "Casa / Família", kind: "produtivo", hectares: 0, criteria: "direto", active: true },
+  { code: "1.02", name: "Pessoal", kind: "produtivo", hectares: 0, criteria: "direto", active: true },
+  { code: "2.01", name: "Filhos e educação", kind: "indireto", hectares: 0, criteria: "manual", active: true },
+  { code: "3.01", name: "Metas e reserva", kind: "administrativo", hectares: 0, criteria: "manual", active: true },
+];
+
 export function seedCategories(clientId: string, segment?: string): Category[] {
   return buildChart(clientId, segment);
 }
