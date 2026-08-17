@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ConciliacaoRouteImport } from './routes/conciliacao'
+import { Route as FluxoDeCaixaRouteImport } from './routes/fluxo-de-caixa'
 import { Route as LancamentosRouteImport } from './routes/lancamentos'
 import { Route as SafrasRouteImport } from './routes/safras'
 
@@ -22,6 +23,11 @@ const IndexRoute = IndexRouteImport.update({
 const ConciliacaoRoute = ConciliacaoRouteImport.update({
   id: '/conciliacao',
   path: '/conciliacao',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FluxoDeCaixaRoute = FluxoDeCaixaRouteImport.update({
+  id: '/fluxo-de-caixa',
+  path: '/fluxo-de-caixa',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LancamentosRoute = LancamentosRouteImport.update({
@@ -38,12 +44,14 @@ const SafrasRoute = SafrasRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/conciliacao': typeof ConciliacaoRoute
+  '/fluxo-de-caixa': typeof FluxoDeCaixaRoute
   '/lancamentos': typeof LancamentosRoute
   '/safras': typeof SafrasRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/conciliacao': typeof ConciliacaoRoute
+  '/fluxo-de-caixa': typeof FluxoDeCaixaRoute
   '/lancamentos': typeof LancamentosRoute
   '/safras': typeof SafrasRoute
 }
@@ -51,20 +59,29 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/conciliacao': typeof ConciliacaoRoute
+  '/fluxo-de-caixa': typeof FluxoDeCaixaRoute
   '/lancamentos': typeof LancamentosRoute
   '/safras': typeof SafrasRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/conciliacao' | '/lancamentos' | '/safras'
+  fullPaths:
+    '/' | '/conciliacao' | '/fluxo-de-caixa' | '/lancamentos' | '/safras'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/conciliacao' | '/lancamentos' | '/safras'
-  id: '__root__' | '/' | '/conciliacao' | '/lancamentos' | '/safras'
+  to: '/' | '/conciliacao' | '/fluxo-de-caixa' | '/lancamentos' | '/safras'
+  id:
+    | '__root__'
+    | '/'
+    | '/conciliacao'
+    | '/fluxo-de-caixa'
+    | '/lancamentos'
+    | '/safras'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ConciliacaoRoute: typeof ConciliacaoRoute
+  FluxoDeCaixaRoute: typeof FluxoDeCaixaRoute
   LancamentosRoute: typeof LancamentosRoute
   SafrasRoute: typeof SafrasRoute
 }
@@ -83,6 +100,13 @@ declare module '@tanstack/react-router' {
       path: '/conciliacao'
       fullPath: '/conciliacao'
       preLoaderRoute: typeof ConciliacaoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/fluxo-de-caixa': {
+      id: '/fluxo-de-caixa'
+      path: '/fluxo-de-caixa'
+      fullPath: '/fluxo-de-caixa'
+      preLoaderRoute: typeof FluxoDeCaixaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/lancamentos': {
@@ -105,6 +129,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ConciliacaoRoute: ConciliacaoRoute,
+  FluxoDeCaixaRoute: FluxoDeCaixaRoute,
   LancamentosRoute: LancamentosRoute,
   SafrasRoute: SafrasRoute,
 }
