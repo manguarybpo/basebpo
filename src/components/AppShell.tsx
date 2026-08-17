@@ -18,6 +18,7 @@ import {
   ReceiptText,
   Barcode,
   KanbanSquare,
+  CalendarDays,
   ClipboardList,
   Layers,
   Repeat,
@@ -67,6 +68,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
       { to: "/conciliacao", label: "Conciliação", icon: Landmark, module: "conciliacao" },
       { to: "/safras", label: "Safras & Glebas", icon: Sprout, module: "safras", segments: ["agro"] },
       { to: "/agenda", label: "Agenda do operador", icon: KanbanSquare, module: "agenda" },
+      { to: "/calendario", label: "Agenda financeira", icon: CalendarDays, module: "calendario" },
     ],
   },
   {

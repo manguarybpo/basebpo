@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AgendaRouteImport } from './routes/agenda'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as BoletosRouteImport } from './routes/boletos'
+import { Route as CalendarioRouteImport } from './routes/calendario'
 import { Route as CategoriasRouteImport } from './routes/categorias'
 import { Route as CentrosDeCustoRouteImport } from './routes/centros-de-custo'
 import { Route as ClientesRouteImport } from './routes/clientes'
@@ -47,6 +48,11 @@ const AuthRoute = AuthRouteImport.update({
 const BoletosRoute = BoletosRouteImport.update({
   id: '/boletos',
   path: '/boletos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CalendarioRoute = CalendarioRouteImport.update({
+  id: '/calendario',
+  path: '/calendario',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CategoriasRoute = CategoriasRouteImport.update({
@@ -130,6 +136,7 @@ export interface FileRoutesByFullPath {
   '/agenda': typeof AgendaRoute
   '/auth': typeof AuthRoute
   '/boletos': typeof BoletosRoute
+  '/calendario': typeof CalendarioRoute
   '/categorias': typeof CategoriasRoute
   '/centros-de-custo': typeof CentrosDeCustoRoute
   '/clientes': typeof ClientesRoute
@@ -151,6 +158,7 @@ export interface FileRoutesByTo {
   '/agenda': typeof AgendaRoute
   '/auth': typeof AuthRoute
   '/boletos': typeof BoletosRoute
+  '/calendario': typeof CalendarioRoute
   '/categorias': typeof CategoriasRoute
   '/centros-de-custo': typeof CentrosDeCustoRoute
   '/clientes': typeof ClientesRoute
@@ -173,6 +181,7 @@ export interface FileRoutesById {
   '/agenda': typeof AgendaRoute
   '/auth': typeof AuthRoute
   '/boletos': typeof BoletosRoute
+  '/calendario': typeof CalendarioRoute
   '/categorias': typeof CategoriasRoute
   '/centros-de-custo': typeof CentrosDeCustoRoute
   '/clientes': typeof ClientesRoute
@@ -196,6 +205,7 @@ export interface FileRouteTypes {
     | '/agenda'
     | '/auth'
     | '/boletos'
+    | '/calendario'
     | '/categorias'
     | '/centros-de-custo'
     | '/clientes'
@@ -217,6 +227,7 @@ export interface FileRouteTypes {
     | '/agenda'
     | '/auth'
     | '/boletos'
+    | '/calendario'
     | '/categorias'
     | '/centros-de-custo'
     | '/clientes'
@@ -238,6 +249,7 @@ export interface FileRouteTypes {
     | '/agenda'
     | '/auth'
     | '/boletos'
+    | '/calendario'
     | '/categorias'
     | '/centros-de-custo'
     | '/clientes'
@@ -260,6 +272,7 @@ export interface RootRouteChildren {
   AgendaRoute: typeof AgendaRoute
   AuthRoute: typeof AuthRoute
   BoletosRoute: typeof BoletosRoute
+  CalendarioRoute: typeof CalendarioRoute
   CategoriasRoute: typeof CategoriasRoute
   CentrosDeCustoRoute: typeof CentrosDeCustoRoute
   ClientesRoute: typeof ClientesRoute
@@ -305,6 +318,13 @@ declare module '@tanstack/react-router' {
       path: '/boletos'
       fullPath: '/boletos'
       preLoaderRoute: typeof BoletosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/calendario': {
+      id: '/calendario'
+      path: '/calendario'
+      fullPath: '/calendario'
+      preLoaderRoute: typeof CalendarioRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/categorias': {
@@ -420,6 +440,7 @@ const rootRouteChildren: RootRouteChildren = {
   AgendaRoute: AgendaRoute,
   AuthRoute: AuthRoute,
   BoletosRoute: BoletosRoute,
+  CalendarioRoute: CalendarioRoute,
   CategoriasRoute: CategoriasRoute,
   CentrosDeCustoRoute: CentrosDeCustoRoute,
   ClientesRoute: ClientesRoute,
