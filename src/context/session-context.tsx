@@ -14,8 +14,6 @@ import { useAuth } from "@/context/auth-context";
 
 type Ctx = {
   user: UserProfile;
-  users: UserProfile[];
-  setUserId: (id: string) => void;
   allowedClientIds: string[];
   can: (moduleId: ModuleId) => boolean;
   permissions: PermissionMatrix;
@@ -32,8 +30,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const { role: authRole, fullName } = useAuth();
 
   useEffect(() => {
-    const saved = window.localStorage.getItem("agrobpo:user");
-    if (saved && users.some((u) => u.id === saved)) setUserIdState(saved);
     const savedPerms = window.localStorage.getItem("agrobpo:permissions");
     if (savedPerms) {
       try {
@@ -44,11 +40,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
     }
   }, []);
-
-  const setUserId = (id: string) => {
-    setUserIdState(id);
-    window.localStorage.setItem("agrobpo:user", id);
-  };
 
   // alinha o perfil demonstrativo ao papel real da conta autenticada
   useEffect(() => {
@@ -87,8 +78,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     );
     return {
       user,
-      users,
-      setUserId,
       allowedClientIds,
       can: (moduleId: ModuleId) => canAccess(permissions, user.role, moduleId),
       permissions,
