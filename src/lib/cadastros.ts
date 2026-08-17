@@ -134,6 +134,7 @@ export const initialParties: Party[] = [
 
 export type Category = {
   id: string;
+  clientId: string;
   name: string;
   type: "receita" | "despesa";
   group: string;
@@ -156,6 +157,7 @@ export const initialCategories: Category[] = [
 
 export type CostCenter = {
   id: string;
+  clientId: string;
   code: string;
   name: string;
   kind: "produtivo" | "indireto" | "administrativo";
