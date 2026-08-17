@@ -20,6 +20,7 @@ import {
   KanbanSquare,
   ClipboardList,
   Layers,
+  Repeat,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useActiveClient } from "@/context/client-context";
@@ -36,6 +37,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { useSession } from "@/context/session-context";
 import { moduleByPath, roleLabel, type ModuleId } from "@/lib/roles";
+import { ClientPicker } from "@/components/ClientPicker";
 
 type NavItem = {
   to: string;
@@ -97,7 +99,8 @@ export function AppShell({
   actions?: ReactNode;
   children: ReactNode;
 }) {
-  const { client, clients, setClientId, segment, setSegment, scope, setScope } = useActiveClient();
+  const { client, clients, setClientId, chosen, clearClient, segment, setSegment, scope, setScope } =
+    useActiveClient();
   const { user, users, setUserId, can } = useSession();
   const pathname = useRouterState({ select: (st) => st.location.pathname });
   const currentModule = moduleByPath[pathname];
@@ -111,6 +114,8 @@ export function AppShell({
     }))
     .filter((g) => g.items.length);
   const visibleNav = visibleGroups.flatMap((g) => g.items);
+
+  if (!chosen) return <ClientPicker />;
 
   return (
     <div className="min-h-screen bg-background">
@@ -226,6 +231,15 @@ export function AppShell({
             </Select>
             <span className="hidden text-xs text-muted-foreground md:inline">{client.city}</span>
             <div className="ml-auto flex items-center gap-3">
+              {user.role === "cliente" ? null : (
+                <button
+                  type="button"
+                  onClick={clearClient}
+                  className="flex items-center gap-1.5 rounded-md border border-border px-3 py-2 text-xs text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  <Repeat className="size-3.5" /> Trocar cliente
+                </button>
+              )}
               <button
                 type="button"
                 className="relative rounded-md border border-border p-2 text-muted-foreground transition-colors hover:text-foreground"
