@@ -202,7 +202,7 @@ function DocumentosPage() {
           </div>
 
           <div className="grid gap-3 lg:grid-cols-2">
-            {analises.map((a, i) => (
+            {analises.map((a) => (
               <article key={`${a.arquivo}-${i}`} className="panel p-5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
@@ -232,7 +232,7 @@ function DocumentosPage() {
                   className="mt-3"
                   variant={a.enviado ? "secondary" : "default"}
                   disabled={a.enviado}
-                  onClick={() => encaminhar(a, i)}
+                  onClick={() => encaminhar(a)}
                 >
                   <Send className="size-3.5" />
                   {a.enviado ? "Já encaminhado" : "Encaminhar para Obrigações"}
