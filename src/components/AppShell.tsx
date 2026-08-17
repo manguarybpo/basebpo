@@ -314,6 +314,15 @@ export function AppShell({
               <Badge variant="outline" className="hidden gap-1 border-info/40 text-info sm:flex">
                 <ShieldCheck className="size-3" /> {roleLabel[user.role]}
               </Badge>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void signOut()}
+                aria-label="Sair da conta"
+                title="Sair"
+              >
+                <LogOut className="size-4" />
+              </Button>
             </div>
           </div>
           <nav className="flex gap-1 overflow-x-auto border-t border-border px-2 py-1 lg:hidden">
