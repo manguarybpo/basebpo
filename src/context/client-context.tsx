@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
-import { clients, type Client } from "@/lib/mock-data";
+import { clients as allClients, type Client } from "@/lib/mock-data";
+import { useSession } from "@/context/session-context";
 
 type Ctx = {
   client: Client;
@@ -10,15 +11,17 @@ type Ctx = {
 const ClientContext = createContext<Ctx | null>(null);
 
 export function ClientProvider({ children }: { children: ReactNode }) {
-  const [clientId, setClientId] = useState(clients[0]!.id);
-  const value = useMemo<Ctx>(
-    () => ({
-      client: clients.find((c) => c.id === clientId) ?? clients[0]!,
-      clients,
+  const { allowedClientIds } = useSession();
+  const [clientId, setClientId] = useState(allClients[0]!.id);
+  const value = useMemo<Ctx>(() => {
+    const scoped = allClients.filter((c) => allowedClientIds.includes(c.id));
+    const list = scoped.length ? scoped : allClients;
+    return {
+      client: list.find((c) => c.id === clientId) ?? list[0]!,
+      clients: list,
       setClientId,
-    }),
-    [clientId],
-  );
+    };
+  }, [clientId, allowedClientIds]);
   return <ClientContext.Provider value={value}>{children}</ClientContext.Provider>;
 }
 
