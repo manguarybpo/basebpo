@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import {
   LayoutDashboard,
   ArrowLeftRight,
@@ -12,6 +12,8 @@ import {
   Truck,
   Tags,
   Boxes,
+  ShieldCheck,
+  Lock,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useActiveClient } from "@/context/client-context";
@@ -25,38 +27,38 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { useSession } from "@/context/session-context";
+import { moduleByPath, roleLabel, type ModuleId } from "@/lib/roles";
 
-type NavItem = { to: string; label: string; icon: typeof LayoutDashboard };
+type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; module: ModuleId };
 
 const navGroups: { label: string; items: NavItem[] }[] = [
   {
     label: "Operacional",
     items: [
-      { to: "/", label: "Cockpit", icon: LayoutDashboard },
-      { to: "/lancamentos", label: "Lançamentos", icon: ArrowLeftRight },
-      { to: "/conciliacao", label: "Conciliação", icon: Landmark },
-      { to: "/safras", label: "Safras & Glebas", icon: Sprout },
+      { to: "/", label: "Cockpit", icon: LayoutDashboard, module: "cockpit" },
+      { to: "/lancamentos", label: "Lançamentos", icon: ArrowLeftRight, module: "lancamentos" },
+      { to: "/conciliacao", label: "Conciliação", icon: Landmark, module: "conciliacao" },
+      { to: "/safras", label: "Safras & Glebas", icon: Sprout, module: "safras" },
     ],
   },
   {
     label: "Análise",
     items: [
-      { to: "/fluxo-de-caixa", label: "Fluxo de Caixa", icon: LineChart },
-      { to: "/dre", label: "DRE Gerencial", icon: FileBarChart },
+      { to: "/fluxo-de-caixa", label: "Fluxo de Caixa", icon: LineChart, module: "fluxo" },
+      { to: "/dre", label: "DRE Gerencial", icon: FileBarChart, module: "dre" },
     ],
   },
   {
     label: "Cadastros",
     items: [
-      { to: "/clientes", label: "Clientes", icon: Users },
-      { to: "/fornecedores", label: "Fornecedores", icon: Truck },
-      { to: "/categorias", label: "Categorias", icon: Tags },
-      { to: "/centros-de-custo", label: "Centros de Custo", icon: Boxes },
+      { to: "/clientes", label: "Clientes", icon: Users, module: "clientes" },
+      { to: "/fornecedores", label: "Fornecedores", icon: Truck, module: "fornecedores" },
+      { to: "/categorias", label: "Categorias", icon: Tags, module: "categorias" },
+      { to: "/centros-de-custo", label: "Centros de Custo", icon: Boxes, module: "centros" },
     ],
   },
 ];
-
-const nav: NavItem[] = navGroups.flatMap((g) => g.items);
 
 const kindLabel: Record<string, string> = { PF: "Pessoa Física", PJ: "Pessoa Jurídica", RURAL: "Produtor Rural" };
 
@@ -72,6 +74,14 @@ export function AppShell({
   children: ReactNode;
 }) {
   const { client, clients, setClientId } = useActiveClient();
+  const { user, users, setUserId, can } = useSession();
+  const pathname = useRouterState({ select: (st) => st.location.pathname });
+  const currentModule = moduleByPath[pathname];
+  const allowed = !currentModule || can(currentModule);
+  const visibleGroups = navGroups
+    .map((g) => ({ ...g, items: g.items.filter((i) => can(i.module)) }))
+    .filter((g) => g.items.length);
+  const visibleNav = visibleGroups.flatMap((g) => g.items);
 
   return (
     <div className="min-h-screen bg-background">
@@ -86,7 +96,7 @@ export function AppShell({
           </div>
         </div>
         <nav className="flex-1 space-y-4 overflow-y-auto px-3 pb-4">
-          {navGroups.map((group) => (
+          {visibleGroups.map((group) => (
             <div key={group.label} className="space-y-1">
               <p className="px-3 pt-1 text-[10px] font-semibold tracking-widest text-muted-foreground uppercase">
                 {group.label}
@@ -161,13 +171,33 @@ export function AppShell({
                   {client.pendingRecon > 9 ? "9+" : client.pendingRecon}
                 </span>
               </button>
-              <div className="flex size-9 items-center justify-center rounded-full bg-secondary text-xs font-semibold">
-                IP
-              </div>
+              <Select value={user.id} onValueChange={setUserId}>
+                <SelectTrigger className="h-11 w-auto min-w-[13rem]" aria-label="Perfil de acesso">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {users.map((u) => (
+                    <SelectItem key={u.id} value={u.id}>
+                      <span className="flex items-center gap-2">
+                        <span className="flex size-6 items-center justify-center rounded-full bg-secondary text-[10px] font-semibold">
+                          {u.initials}
+                        </span>
+                        <span className="flex flex-col items-start">
+                          <span className="font-medium">{u.name}</span>
+                          <span className="text-xs text-muted-foreground">{roleLabel[u.role]}</span>
+                        </span>
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Badge variant="outline" className="hidden gap-1 border-info/40 text-info sm:flex">
+                <ShieldCheck className="size-3" /> {roleLabel[user.role]}
+              </Badge>
             </div>
           </div>
           <nav className="flex gap-1 overflow-x-auto border-t border-border px-2 py-1 lg:hidden">
-            {nav.map((item) => (
+            {visibleNav.map((item) => (
               <Link
                 key={item.to}
                 to={item.to}
@@ -188,7 +218,23 @@ export function AppShell({
             </div>
             {actions}
           </div>
-          {children}
+          {allowed ? (
+            children
+          ) : (
+            <div className="panel flex flex-col items-center gap-3 px-6 py-16 text-center">
+              <span className="rounded-md bg-destructive/10 p-3 text-destructive">
+                <Lock className="size-6" />
+              </span>
+              <h2 className="text-lg font-semibold">Acesso restrito</h2>
+              <p className="max-w-md text-sm text-muted-foreground">
+                O perfil <strong>{roleLabel[user.role]}</strong> não tem permissão para o módulo desta
+                página. Solicite acesso ao administrador da conta.
+              </p>
+              <Link to="/" className="text-sm font-medium text-primary hover:underline">
+                Voltar ao Cockpit
+              </Link>
+            </div>
+          )}
         </main>
       </div>
     </div>
