@@ -64,6 +64,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
     label: "Operacional",
     items: [
       { to: "/", label: "Cockpit", icon: LayoutDashboard, module: "cockpit" },
+      { to: "/painel", label: "Painel do operador", icon: GaugeCircle, module: "painel" },
       { to: "/lancamentos", label: "Lançamentos", icon: ArrowLeftRight, module: "lancamentos" },
       { to: "/conciliacao", label: "Conciliação", icon: Landmark, module: "conciliacao" },
       { to: "/safras", label: "Safras & Glebas", icon: Sprout, module: "safras", segments: ["agro"] },
