@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight, Dot } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Dot, List } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ClientScopeNote } from "@/components/ClientScopeNote";
 import { useActiveClient } from "@/context/client-context";
@@ -73,7 +73,7 @@ const weekdays = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 function CalendarioPage() {
   const { scopedClientIds, clients, scope } = useActiveClient();
   const { obligations, tasks } = useOperacoes();
-  const [view, setView] = useState<"mes" | "semana" | "dia">("mes");
+  const [view, setView] = useState<"lista" | "mes" | "semana" | "dia">("mes");
   const [cursor, setCursor] = useState(() => new Date());
   const [filters, setFilters] = useState<EventKind[]>([
     "obrigacao",
@@ -135,7 +135,7 @@ function CalendarioPage() {
 
   const step = (dir: number) => {
     const c = new Date(cursor);
-    if (view === "mes") c.setMonth(c.getMonth() + dir);
+    if (view === "mes" || view === "lista") c.setMonth(c.getMonth() + dir);
     else if (view === "semana") c.setDate(c.getDate() + 7 * dir);
     else c.setDate(c.getDate() + dir);
     setCursor(c);
@@ -145,6 +145,11 @@ function CalendarioPage() {
 
   const days = useMemo(() => {
     if (view === "dia") return [new Date(cursor)];
+    if (view === "lista") {
+      const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
+      const total = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0).getDate();
+      return Array.from({ length: total }, (_, i) => addDays(first, i));
+    }
     if (view === "semana") {
       const s = startOfWeek(cursor);
       return Array.from({ length: 7 }, (_, i) => addDays(s, i));
@@ -161,8 +166,13 @@ function CalendarioPage() {
       .reduce((s, e) => s + (e.amount ?? 0), 0);
   }, [days, events]);
 
+  const listRows = useMemo(() => {
+    const set = new Set(days.map(iso));
+    return events.filter((e) => set.has(e.date)).sort((a, b) => a.date.localeCompare(b.date));
+  }, [days, events]);
+
   const rangeLabel =
-    view === "mes"
+    view === "mes" || view === "lista"
       ? monthLabel(cursor)
       : view === "semana"
         ? `${dateBR(iso(days[0]!))} — ${dateBR(iso(days[days.length - 1]!))}`
@@ -216,6 +226,7 @@ function CalendarioPage() {
         </div>
         <Tabs value={view} onValueChange={(v) => setView(v as typeof view)}>
           <TabsList>
+            <TabsTrigger value="lista">Lista</TabsTrigger>
             <TabsTrigger value="mes">Mensal</TabsTrigger>
             <TabsTrigger value="semana">Semanal</TabsTrigger>
             <TabsTrigger value="dia">Diário</TabsTrigger>
@@ -242,7 +253,39 @@ function CalendarioPage() {
         })}
       </div>
 
-      {view === "mes" ? (
+      {view === "lista" ? (
+        <div className="panel divide-y divide-border p-0">
+          <header className="flex items-center gap-2 px-4 py-3 text-sm font-semibold">
+            <List className="size-4 text-primary" /> Lista de compromissos do mês
+          </header>
+          {listRows.length === 0 ? (
+            <p className="px-4 py-6 text-center text-sm text-muted-foreground">
+              Nenhum compromisso neste mês com os filtros atuais.
+            </p>
+          ) : (
+            listRows.map((e) => (
+              <div key={e.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="num w-16 shrink-0 text-xs text-muted-foreground">{dateBR(e.date)}</span>
+                  <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] ${kindStyle[e.kind]}`}>
+                    {kindLabel[e.kind]}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{e.title}</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {e.detail}
+                      {scope === "todos" ? ` · ${clientName(e.clientId)}` : ""}
+                    </p>
+                  </div>
+                </div>
+                <span className={`num text-sm font-semibold ${e.late ? "text-destructive" : ""}`}>
+                  {e.amount ? brl(e.amount) : "—"}
+                </span>
+              </div>
+            ))
+          )}
+        </div>
+      ) : view === "mes" ? (
         <div className="panel overflow-hidden p-2">
           <div className="grid grid-cols-7 gap-1 pb-1 text-center text-[11px] font-medium text-muted-foreground">
             {weekdays.map((w) => (
