@@ -170,3 +170,101 @@ export async function updateObligation(id: string, patch: Record<string, unknown
   const { error } = await supabase.from("obligations").update(patch).eq("id", id);
   if (error) throw error;
 }
+
+/* ---------- documentos lidos pela IA ---------- */
+
+export type StoredDoc = {
+  id: string;
+  clientId: string;
+  arquivo: string;
+  tipo: string;
+  emissor: string;
+  documento: string;
+  valor: number;
+  vencimento: string;
+  competencia: string;
+  categoria: string;
+  linhaDigitavel: string;
+  resumo: string;
+  confianca: number;
+  enviado: boolean;
+};
+
+type DocRow = {
+  id: string;
+  client_id: string;
+  arquivo: string;
+  tipo: string;
+  emissor: string;
+  documento: string;
+  valor: number;
+  vencimento: string | null;
+  competencia: string;
+  categoria: string;
+  linha_digitavel: string;
+  resumo: string;
+  confianca: number;
+  enviado: boolean;
+};
+
+function toDoc(row: DocRow): StoredDoc {
+  return {
+    id: row.id,
+    clientId: row.client_id,
+    arquivo: row.arquivo,
+    tipo: row.tipo,
+    emissor: row.emissor,
+    documento: row.documento,
+    valor: Number(row.valor),
+    vencimento: row.vencimento ?? "",
+    competencia: row.competencia,
+    categoria: row.categoria,
+    linhaDigitavel: row.linha_digitavel,
+    resumo: row.resumo,
+    confianca: Number(row.confianca),
+    enviado: row.enviado,
+  };
+}
+
+export async function fetchDocs(clientId: string): Promise<StoredDoc[]> {
+  const { data, error } = await supabase
+    .from("documents")
+    .select("*")
+    .eq("client_id", clientId)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((r) => toDoc(r as DocRow));
+}
+
+export async function insertDoc(
+  clientId: string,
+  userId: string,
+  d: Omit<StoredDoc, "id" | "clientId" | "enviado">,
+): Promise<StoredDoc> {
+  const { data, error } = await supabase
+    .from("documents")
+    .insert({
+      client_id: clientId,
+      created_by: userId,
+      arquivo: d.arquivo,
+      tipo: d.tipo,
+      emissor: d.emissor,
+      documento: d.documento,
+      valor: d.valor,
+      vencimento: d.vencimento || null,
+      competencia: d.competencia,
+      categoria: d.categoria,
+      linha_digitavel: d.linhaDigitavel,
+      resumo: d.resumo,
+      confianca: d.confianca,
+    })
+    .select()
+    .single();
+  if (error) throw error;
+  return toDoc(data as DocRow);
+}
+
+export async function markDocSent(id: string) {
+  const { error } = await supabase.from("documents").update({ enviado: true }).eq("id", id);
+  if (error) throw error;
+}
