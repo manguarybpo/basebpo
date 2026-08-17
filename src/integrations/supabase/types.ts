@@ -282,6 +282,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_master: { Args: never; Returns: boolean }
     }
     Enums: {
       app_role: "admin" | "bpo" | "cliente"

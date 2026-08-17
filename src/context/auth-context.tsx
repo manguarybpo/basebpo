@@ -9,8 +9,11 @@ type Ctx = {
   user: User | null;
   role: Role | null;
   fullName: string;
+  isMaster: boolean;
   signOut: () => Promise<void>;
 };
+
+export const MASTER_EMAIL = "iago.carvalho1@mail.uft.edu.br";
 
 const AuthContext = createContext<Ctx | null>(null);
 
@@ -63,6 +66,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user: session?.user ?? null,
         role,
         fullName,
+        isMaster:
+          (session?.user.email ?? "").trim().toLowerCase() === MASTER_EMAIL,
         signOut: async () => {
           await supabase.auth.signOut();
         },
