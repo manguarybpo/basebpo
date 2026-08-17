@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { useActiveClient } from "@/context/client-context";
-import { bankLines, clients, entries, glebas } from "@/lib/mock-data";
+import { bankLines, entries, glebas } from "@/lib/mock-data";
 import { brl, dateBR } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
