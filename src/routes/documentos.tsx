@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Bot, FileUp, Landmark, Loader2, Send, Sparkles } from "lucide-react";
 import { toast } from "sonner";
