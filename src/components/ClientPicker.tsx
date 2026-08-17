@@ -49,7 +49,9 @@ export function ClientPicker() {
             <Badge variant="outline" className="gap-1 border-info/40 text-info">
               <ShieldCheck className="size-3" /> {roleLabel[user.role]}
             </Badge>
-            {user.role === "admin" ? <NewClientDialog onCreated={setClientId} /> : null}
+            {(user.role === "admin" || user.role === "bpo") ? (
+              <NewClientDialog onCreated={setClientId} />
+            ) : null}
           </div>
         </div>
 
