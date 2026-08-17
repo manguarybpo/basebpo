@@ -297,26 +297,20 @@ export function AppShell({
                   {client.pendingRecon > 9 ? "9+" : client.pendingRecon}
                 </span>
               </button>
-              <Select value={user.id} onValueChange={setUserId}>
-                <SelectTrigger className="h-11 w-auto min-w-[13rem]" aria-label="Perfil de acesso">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {users.map((u) => (
-                    <SelectItem key={u.id} value={u.id}>
-                      <span className="flex items-center gap-2">
-                        <span className="flex size-6 items-center justify-center rounded-full bg-secondary text-[10px] font-semibold">
-                          {u.initials}
-                        </span>
-                        <span className="flex flex-col items-start">
-                          <span className="font-medium">{u.name}</span>
-                          <span className="text-xs text-muted-foreground">{roleLabel[u.role]}</span>
-                        </span>
-                      </span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <div
+                className="flex h-11 items-center gap-2 rounded-md border border-border px-3"
+                aria-label="Perfil de acesso"
+              >
+                <span className="flex size-6 items-center justify-center rounded-full bg-secondary text-[10px] font-semibold">
+                  {user.initials}
+                </span>
+                <span className="hidden flex-col items-start leading-tight sm:flex">
+                  <span className="max-w-[12rem] truncate text-sm font-medium">
+                    {fullName || user.name}
+                  </span>
+                  <span className="text-xs text-muted-foreground">{roleLabel[user.role]}</span>
+                </span>
+              </div>
               <div className="flex items-center gap-2 rounded-md border border-border px-3 py-1.5">
                 <div className="hidden leading-tight sm:block">
                   <p className="max-w-[14rem] truncate text-xs font-medium">
