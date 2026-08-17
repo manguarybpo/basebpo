@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AgendaRouteImport } from './routes/agenda'
 import { Route as BoletosRouteImport } from './routes/boletos'
 import { Route as CategoriasRouteImport } from './routes/categorias'
 import { Route as CentrosDeCustoRouteImport } from './routes/centros-de-custo'
@@ -21,11 +22,17 @@ import { Route as FluxoDeCaixaRouteImport } from './routes/fluxo-de-caixa'
 import { Route as FornecedoresRouteImport } from './routes/fornecedores'
 import { Route as LancamentosRouteImport } from './routes/lancamentos'
 import { Route as NotasFiscaisRouteImport } from './routes/notas-fiscais'
+import { Route as ObrigacoesRouteImport } from './routes/obrigacoes'
 import { Route as SafrasRouteImport } from './routes/safras'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgendaRoute = AgendaRouteImport.update({
+  id: '/agenda',
+  path: '/agenda',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BoletosRoute = BoletosRouteImport.update({
@@ -83,6 +90,11 @@ const NotasFiscaisRoute = NotasFiscaisRouteImport.update({
   path: '/notas-fiscais',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ObrigacoesRoute = ObrigacoesRouteImport.update({
+  id: '/obrigacoes',
+  path: '/obrigacoes',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SafrasRoute = SafrasRouteImport.update({
   id: '/safras',
   path: '/safras',
@@ -91,6 +103,7 @@ const SafrasRoute = SafrasRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/agenda': typeof AgendaRoute
   '/boletos': typeof BoletosRoute
   '/categorias': typeof CategoriasRoute
   '/centros-de-custo': typeof CentrosDeCustoRoute
@@ -102,10 +115,12 @@ export interface FileRoutesByFullPath {
   '/fornecedores': typeof FornecedoresRoute
   '/lancamentos': typeof LancamentosRoute
   '/notas-fiscais': typeof NotasFiscaisRoute
+  '/obrigacoes': typeof ObrigacoesRoute
   '/safras': typeof SafrasRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/agenda': typeof AgendaRoute
   '/boletos': typeof BoletosRoute
   '/categorias': typeof CategoriasRoute
   '/centros-de-custo': typeof CentrosDeCustoRoute
@@ -117,11 +132,13 @@ export interface FileRoutesByTo {
   '/fornecedores': typeof FornecedoresRoute
   '/lancamentos': typeof LancamentosRoute
   '/notas-fiscais': typeof NotasFiscaisRoute
+  '/obrigacoes': typeof ObrigacoesRoute
   '/safras': typeof SafrasRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/agenda': typeof AgendaRoute
   '/boletos': typeof BoletosRoute
   '/categorias': typeof CategoriasRoute
   '/centros-de-custo': typeof CentrosDeCustoRoute
@@ -133,12 +150,14 @@ export interface FileRoutesById {
   '/fornecedores': typeof FornecedoresRoute
   '/lancamentos': typeof LancamentosRoute
   '/notas-fiscais': typeof NotasFiscaisRoute
+  '/obrigacoes': typeof ObrigacoesRoute
   '/safras': typeof SafrasRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/agenda'
     | '/boletos'
     | '/categorias'
     | '/centros-de-custo'
@@ -150,10 +169,12 @@ export interface FileRouteTypes {
     | '/fornecedores'
     | '/lancamentos'
     | '/notas-fiscais'
+    | '/obrigacoes'
     | '/safras'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/agenda'
     | '/boletos'
     | '/categorias'
     | '/centros-de-custo'
@@ -165,10 +186,12 @@ export interface FileRouteTypes {
     | '/fornecedores'
     | '/lancamentos'
     | '/notas-fiscais'
+    | '/obrigacoes'
     | '/safras'
   id:
     | '__root__'
     | '/'
+    | '/agenda'
     | '/boletos'
     | '/categorias'
     | '/centros-de-custo'
@@ -180,11 +203,13 @@ export interface FileRouteTypes {
     | '/fornecedores'
     | '/lancamentos'
     | '/notas-fiscais'
+    | '/obrigacoes'
     | '/safras'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AgendaRoute: typeof AgendaRoute
   BoletosRoute: typeof BoletosRoute
   CategoriasRoute: typeof CategoriasRoute
   CentrosDeCustoRoute: typeof CentrosDeCustoRoute
@@ -196,6 +221,7 @@ export interface RootRouteChildren {
   FornecedoresRoute: typeof FornecedoresRoute
   LancamentosRoute: typeof LancamentosRoute
   NotasFiscaisRoute: typeof NotasFiscaisRoute
+  ObrigacoesRoute: typeof ObrigacoesRoute
   SafrasRoute: typeof SafrasRoute
 }
 
@@ -206,6 +232,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agenda': {
+      id: '/agenda'
+      path: '/agenda'
+      fullPath: '/agenda'
+      preLoaderRoute: typeof AgendaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/boletos': {
@@ -285,6 +318,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NotasFiscaisRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/obrigacoes': {
+      id: '/obrigacoes'
+      path: '/obrigacoes'
+      fullPath: '/obrigacoes'
+      preLoaderRoute: typeof ObrigacoesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/safras': {
       id: '/safras'
       path: '/safras'
@@ -297,6 +337,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AgendaRoute: AgendaRoute,
   BoletosRoute: BoletosRoute,
   CategoriasRoute: CategoriasRoute,
   CentrosDeCustoRoute: CentrosDeCustoRoute,
@@ -308,6 +349,7 @@ const rootRouteChildren: RootRouteChildren = {
   FornecedoresRoute: FornecedoresRoute,
   LancamentosRoute: LancamentosRoute,
   NotasFiscaisRoute: NotasFiscaisRoute,
+  ObrigacoesRoute: ObrigacoesRoute,
   SafrasRoute: SafrasRoute,
 }
 export const routeTree = rootRouteImport
