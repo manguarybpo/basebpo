@@ -19,6 +19,7 @@ import {
   Barcode,
   KanbanSquare,
   CalendarDays,
+  GaugeCircle,
   ClipboardList,
   Layers,
   Repeat,
