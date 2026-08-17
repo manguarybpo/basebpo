@@ -44,6 +44,10 @@ import { useSession } from "@/context/session-context";
 import { moduleByPath, roleLabel, type ModuleId } from "@/lib/roles";
 import { ClientPicker } from "@/components/ClientPicker";
 import { useTheme } from "@/context/theme-context";
+import { useAuth } from "@/context/auth-context";
+import { useEffect } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { Button } from "@/components/ui/button";
 
 type NavItem = {
   to: string;
@@ -116,6 +120,12 @@ export function AppShell({
     useActiveClient();
   const { user, users, setUserId, can } = useSession();
   const { theme, toggleTheme } = useTheme();
+  const { loading: authLoading, session, signOut } = useAuth();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!authLoading && !session) void navigate({ to: "/auth", replace: true });
+  }, [authLoading, session, navigate]);
   const pathname = useRouterState({ select: (st) => st.location.pathname });
   const currentModule = moduleByPath[pathname];
   const allowed = !currentModule || can(currentModule);
@@ -128,6 +138,14 @@ export function AppShell({
     }))
     .filter((g) => g.items.length);
   const visibleNav = visibleGroups.flatMap((g) => g.items);
+
+  if (authLoading || !session) {
+    return (
+      <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">
+        Carregando sua sessão…
+      </div>
+    );
+  }
 
   if (!chosen) return <ClientPicker />;
 
