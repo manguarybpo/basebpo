@@ -19,6 +19,7 @@ import {
   Barcode,
   KanbanSquare,
   CalendarDays,
+  ShieldCheck,
   GaugeCircle,
   ClipboardList,
   Layers,
@@ -71,6 +72,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
       { to: "/safras", label: "Safras & Glebas", icon: Sprout, module: "safras", segments: ["agro"] },
       { to: "/agenda", label: "Agenda do operador", icon: KanbanSquare, module: "agenda" },
       { to: "/calendario", label: "Agenda financeira", icon: CalendarDays, module: "calendario" },
+      { to: "/portal", label: "Portal do cliente", icon: ShieldCheck, module: "portal" },
     ],
   },
   {
