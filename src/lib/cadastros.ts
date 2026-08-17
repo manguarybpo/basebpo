@@ -135,25 +135,126 @@ export const initialParties: Party[] = [
 export type Category = {
   id: string;
   clientId: string;
+  /** código hierárquico do plano de contas, ex.: 4.01.002 */
+  code: string;
   name: string;
   type: "receita" | "despesa";
+  /** grupo (categoria pai) do plano de contas */
   group: string;
+  /** nome da categoria pai — vazio quando a linha é a própria categoria */
+  parent: string;
   dreLine: string;
   active: boolean;
 };
 
-export const initialCategories: Category[] = [
-  { id: "c1", clientId: "faz-santa-rita", name: "Venda de grãos", type: "receita", group: "Receita operacional", dreLine: "Receita bruta", active: true },
-  { id: "c2", clientId: "faz-santa-rita", name: "Venda de gado", type: "receita", group: "Receita operacional", dreLine: "Receita bruta", active: true },
-  { id: "c3", clientId: "faz-santa-rita", name: "Receita financeira", type: "receita", group: "Não operacional", dreLine: "Resultado financeiro", active: true },
-  { id: "c4", clientId: "faz-santa-rita", name: "Insumos", type: "despesa", group: "Custo direto", dreLine: "Custos diretos de produção", active: true },
-  { id: "c5", clientId: "faz-santa-rita", name: "Arrendamento", type: "despesa", group: "Custo direto", dreLine: "Custos diretos de produção", active: true },
-  { id: "c6", clientId: "faz-santa-rita", name: "Combustível", type: "despesa", group: "Custo direto", dreLine: "Custos diretos de produção", active: true },
-  { id: "c7", clientId: "faz-santa-rita", name: "Utilidades", type: "despesa", group: "Administrativo", dreLine: "Despesas administrativas", active: true },
-  { id: "c8", clientId: "faz-santa-rita", name: "Pessoal e encargos", type: "despesa", group: "Administrativo", dreLine: "Despesas administrativas", active: true },
-  { id: "c9", clientId: "faz-santa-rita", name: "Tarifas bancárias", type: "despesa", group: "Financeiro", dreLine: "Resultado financeiro", active: true },
-  { id: "c10", clientId: "faz-santa-rita", name: "Impostos e taxas", type: "despesa", group: "Administrativo", dreLine: "Despesas administrativas", active: false },
+/** Plano de contas gerencial padrão do BPO financeiro (categorias e subcategorias). */
+export const bpoChart: Array<{
+  code: string;
+  group: string;
+  type: "receita" | "despesa";
+  dreLine: string;
+  children: string[];
+}> = [
+  {
+    code: "1.01", group: "Receita operacional", type: "receita", dreLine: "Receita bruta",
+    children: ["Venda de produtos", "Venda de mercadorias", "Prestação de serviços", "Venda de grãos", "Venda de gado", "Venda de leite", "Arrendamento recebido", "Locação de máquinas"],
+  },
+  {
+    code: "1.02", group: "Outras receitas", type: "receita", dreLine: "Outras receitas",
+    children: ["Reembolso de despesas", "Venda de ativo imobilizado", "Descontos obtidos", "Subvenções e prêmios", "Indenizações de seguro", "Sobras e créditos de cooperativa"],
+  },
+  {
+    code: "1.03", group: "Receitas financeiras", type: "receita", dreLine: "Resultado financeiro",
+    children: ["Rendimento de aplicações", "Juros recebidos de clientes", "Variação cambial ativa", "Hedge / mercado futuro"],
+  },
+  {
+    code: "2.01", group: "Deduções da receita", type: "despesa", dreLine: "Deduções da receita",
+    children: ["Simples Nacional", "ICMS sobre vendas", "ISS sobre serviços", "PIS sobre faturamento", "COFINS sobre faturamento", "Funrural", "Devoluções e cancelamentos", "Descontos incondicionais"],
+  },
+  {
+    code: "3.01", group: "Custos diretos — insumos e mercadorias", type: "despesa", dreLine: "Custos diretos de produção",
+    children: ["Matéria-prima", "Mercadoria para revenda", "Fertilizantes", "Defensivos e herbicidas", "Sementes e mudas", "Corretivos e calcário", "Ração e suplementos", "Medicamentos veterinários", "Embalagens", "Frete sobre compras"],
+  },
+  {
+    code: "3.02", group: "Custos diretos — operação", type: "despesa", dreLine: "Custos diretos de produção",
+    children: ["Mão de obra direta", "Serviços operacionais terceirizados", "Colheita e plantio terceirizados", "Pulverização aérea", "Secagem e armazenagem", "Arrendamento de área", "Parceria agrícola", "Manutenção de máquinas e implementos", "Peças e ferramentas", "Energia da produção"],
+  },
+  {
+    code: "3.03", group: "Combustíveis e lubrificantes", type: "despesa", dreLine: "Custos diretos de produção",
+    children: ["Diesel S10", "Diesel S500", "Gasolina", "Etanol", "Arla 32", "Lubrificantes e graxas", "Filtros", "Combustível de frota administrativa"],
+  },
+  {
+    code: "4.01", group: "Pessoal e encargos", type: "despesa", dreLine: "Despesas com pessoal",
+    children: ["Salários", "Pró-labore", "13º salário", "Férias e 1/3 constitucional", "FGTS", "INSS patronal", "Rescisões e verbas trabalhistas", "Horas extras e adicionais", "Autônomos (RPA)", "Estágio e jovem aprendiz", "Comissões de equipe"],
+  },
+  {
+    code: "4.02", group: "Benefícios", type: "despesa", dreLine: "Despesas com pessoal",
+    children: ["Vale-transporte", "Vale-refeição e alimentação", "Plano de saúde", "Plano odontológico", "Seguro de vida", "Uniformes e EPIs", "Treinamentos e cursos", "Alojamento e alimentação de equipe"],
+  },
+  {
+    code: "5.01", group: "Ocupação e utilidades", type: "despesa", dreLine: "Despesas administrativas",
+    children: ["Aluguel", "Condomínio", "IPTU / ITR", "Energia elétrica", "Água e esgoto", "Telefonia e internet", "Manutenção predial", "Segurança e monitoramento", "Limpeza e conservação"],
+  },
+  {
+    code: "5.02", group: "Administrativas", type: "despesa", dreLine: "Despesas administrativas",
+    children: ["Honorários contábeis", "Honorários advocatícios", "Consultorias e assessorias", "Software e assinaturas", "Material de escritório", "Material de copa e limpeza", "Correios, cartório e taxas", "Seguros patrimoniais", "Despesas com TI e equipamentos", "Associações e sindicatos"],
+  },
+  {
+    code: "6.01", group: "Comerciais e marketing", type: "despesa", dreLine: "Despesas comerciais",
+    children: ["Marketing e publicidade", "Comissões sobre vendas", "Fretes sobre vendas", "Viagens e hospedagem", "Alimentação e representação", "Feiras, eventos e brindes", "Plataformas e marketplaces"],
+  },
+  {
+    code: "7.01", group: "Veículos e logística", type: "despesa", dreLine: "Despesas administrativas",
+    children: ["Manutenção de veículos", "Pneus", "IPVA e licenciamento", "Seguro de veículos", "Pedágio e estacionamento", "Multas de trânsito", "Locação / leasing de veículos", "Rastreamento de frota"],
+  },
+  {
+    code: "8.01", group: "Tributos e taxas", type: "despesa", dreLine: "Impostos e tributos",
+    children: ["IRPJ", "CSLL", "IRRF", "Taxas municipais", "Taxas estaduais e ambientais", "Parcelamentos tributários", "Multas e juros fiscais", "Alvarás e licenças"],
+  },
+  {
+    code: "9.01", group: "Despesas financeiras", type: "despesa", dreLine: "Resultado financeiro",
+    children: ["Tarifas bancárias", "Juros de empréstimos e financiamentos", "Juros e multas por atraso", "IOF", "Taxas de cartão / maquininha", "Descontos concedidos", "Antecipação de recebíveis", "Variação cambial passiva"],
+  },
+  {
+    code: "10.01", group: "Investimentos e não operacional", type: "despesa", dreLine: "Movimentações não operacionais",
+    children: ["Aquisição de imobilizado", "Benfeitorias e construções", "Amortização de principal de dívida", "Aporte de sócios", "Distribuição de lucros", "Empréstimos concedidos", "Transferências entre contas"],
+  },
 ];
+
+/** Expande o plano de contas em linhas (grupo + subcategorias). */
+export function buildChart(clientId: string): Category[] {
+  const rows: Category[] = [];
+  for (const g of bpoChart) {
+    rows.push({
+      id: `${clientId}-${g.code}`,
+      clientId,
+      code: g.code,
+      name: g.group,
+      type: g.type,
+      group: g.group,
+      parent: "",
+      dreLine: g.dreLine,
+      active: true,
+    });
+    g.children.forEach((child, i) => {
+      const code = `${g.code}.${String(i + 1).padStart(3, "0")}`;
+      rows.push({
+        id: `${clientId}-${code}`,
+        clientId,
+        code,
+        name: child,
+        type: g.type,
+        group: g.group,
+        parent: g.group,
+        dreLine: g.dreLine,
+        active: true,
+      });
+    });
+  }
+  return rows;
+}
+
+export const initialCategories: Category[] = buildChart("faz-santa-rita");
 
 export type CostCenter = {
   id: string;
@@ -176,17 +277,6 @@ export const initialCostCenters: CostCenter[] = [
   { id: "cc6", clientId: "faz-santa-rita", code: "3.01", name: "Administrativo", kind: "administrativo", hectares: 0, criteria: "manual", active: true },
 ];
 /** Cadastros padrão criados para cada novo cliente do BPO (dados individuais por cliente). */
-const defaultCategories: Omit<Category, "id" | "clientId">[] = [
-  { name: "Receita de vendas", type: "receita", group: "Receita operacional", dreLine: "Receita bruta", active: true },
-  { name: "Receita de serviços", type: "receita", group: "Receita operacional", dreLine: "Receita bruta", active: true },
-  { name: "Receita financeira", type: "receita", group: "Não operacional", dreLine: "Resultado financeiro", active: true },
-  { name: "Fornecedores", type: "despesa", group: "Custo direto", dreLine: "Custos diretos de produção", active: true },
-  { name: "Ocupação e utilidades", type: "despesa", group: "Administrativo", dreLine: "Despesas administrativas", active: true },
-  { name: "Pessoal e encargos", type: "despesa", group: "Administrativo", dreLine: "Despesas administrativas", active: true },
-  { name: "Tarifas bancárias", type: "despesa", group: "Financeiro", dreLine: "Resultado financeiro", active: true },
-  { name: "Impostos e taxas", type: "despesa", group: "Administrativo", dreLine: "Despesas administrativas", active: true },
-];
-
 const defaultCostCenters: Omit<CostCenter, "id" | "clientId">[] = [
   { code: "1.01", name: "Operação principal", kind: "produtivo", hectares: 0, criteria: "direto", active: true },
   { code: "2.01", name: "Rateio Indireto", kind: "indireto", hectares: 0, criteria: "manual", active: true },
@@ -194,7 +284,7 @@ const defaultCostCenters: Omit<CostCenter, "id" | "clientId">[] = [
 ];
 
 export function seedCategories(clientId: string): Category[] {
-  return defaultCategories.map((c, i) => ({ ...c, id: `${clientId}-cat-${i + 1}`, clientId }));
+  return buildChart(clientId);
 }
 
 export function seedCostCenters(clientId: string): CostCenter[] {
