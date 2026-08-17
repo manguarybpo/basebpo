@@ -12,6 +12,8 @@ import { bankLines, clients, entries, glebas } from "@/lib/mock-data";
 import { brl, dateBR } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -40,11 +42,11 @@ const healthStyle: Record<string, string> = {
 const healthLabel: Record<string, string> = { ok: "Em dia", atencao: "Atenção", critico: "Crítico" };
 
 function Cockpit() {
-  const { client, setClientId } = useActiveClient();
+  const { client, clients: myClients, setClientId } = useActiveClient();
   const clientEntries = entries.filter((e) => e.clientId === client.id);
   const pending = bankLines.filter((b) => b.clientId === client.id);
   const areas = glebas.filter((g) => g.clientId === client.id);
-  const consolidado = clients.reduce((s, c) => s + c.balance, 0);
+  const consolidado = myClients.reduce((s, c) => s + c.balance, 0);
   const aReceber = clientEntries.filter((e) => e.type === "receber").reduce((s, e) => s + e.amount, 0);
   const aPagar = clientEntries.filter((e) => e.type === "pagar").reduce((s, e) => s + e.amount, 0);
 
@@ -53,12 +55,18 @@ function Cockpit() {
       title="Cockpit operacional"
       subtitle={`Visão consolidada da carteira e do cliente ativo · ${client.name}`}
     >
+      <Tabs defaultValue="visao">
+        <TabsList className="mb-4">
+          <TabsTrigger value="visao">Visão geral</TabsTrigger>
+          <TabsTrigger value="clientes">Clientes</TabsTrigger>
+        </TabsList>
+        <TabsContent value="visao">
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
           icon={Wallet}
           label="Saldo consolidado (carteira)"
           value={brl(consolidado)}
-          hint={`${clients.length} clientes ativos`}
+          hint={`${myClients.length} clientes ativos`}
         />
         <Kpi
           icon={TrendingUp}
@@ -90,7 +98,7 @@ function Cockpit() {
             <span className="text-xs text-muted-foreground">clique para trocar o cliente ativo</span>
           </header>
           <ul className="divide-y divide-border">
-            {clients.map((c) => (
+            {myClients.map((c) => (
               <li key={c.id}>
                 <button
                   type="button"
@@ -212,6 +220,81 @@ function Cockpit() {
           )}
         </div>
       </section>
+        </TabsContent>
+
+        <TabsContent value="clientes">
+          <section className="grid gap-4 sm:grid-cols-3">
+            <Kpi
+              icon={Wallet}
+              label="Saldo consolidado"
+              value={brl(consolidado)}
+              hint={`${myClients.length} clientes na sua carteira`}
+            />
+            <Kpi
+              icon={AlertTriangle}
+              label="Itens a conciliar"
+              value={String(myClients.reduce((s, c) => s + c.pendingRecon, 0))}
+              hint="Total da carteira"
+              tone="warning"
+            />
+            <Kpi
+              icon={CircleCheck}
+              label="Clientes em dia"
+              value={`${myClients.filter((c) => c.health === "ok").length}/${myClients.length}`}
+              hint="Sem pendências críticas"
+              tone="success"
+            />
+          </section>
+
+          <div className="panel mt-4 overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Cliente</TableHead>
+                  <TableHead>Documento</TableHead>
+                  <TableHead className="text-right">Saldo consolidado</TableHead>
+                  <TableHead className="text-right">A conciliar</TableHead>
+                  <TableHead>Status conciliação</TableHead>
+                  <TableHead className="text-right">Ação</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {myClients.map((c) => {
+                  const total = bankLines.filter((b) => b.clientId === c.id).length + c.pendingRecon;
+                  const done = Math.max(total - c.pendingRecon, 0);
+                  const pct = total ? Math.round((done / total) * 100) : 100;
+                  return (
+                    <TableRow key={c.id} className={c.id === client.id ? "bg-secondary/40" : ""}>
+                      <TableCell className="font-medium">{c.name}</TableCell>
+                      <TableCell className="num text-xs text-muted-foreground">{c.doc}</TableCell>
+                      <TableCell className="num text-right">{brl(c.balance)}</TableCell>
+                      <TableCell className="num text-right">{c.pendingRecon}</TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <Progress value={pct} className="h-1.5 w-24" />
+                          <span className="num text-xs text-muted-foreground">{pct}%</span>
+                          <Badge variant="outline" className={healthStyle[c.health]}>
+                            {healthLabel[c.health]}
+                          </Badge>
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <button
+                          type="button"
+                          onClick={() => setClientId(c.id)}
+                          className="text-xs font-medium text-primary hover:underline"
+                        >
+                          Selecionar
+                        </button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        </TabsContent>
+      </Tabs>
     </AppShell>
   );
 }
