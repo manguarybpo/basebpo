@@ -8,6 +8,10 @@ import {
   FileBarChart,
   Leaf,
   Bell,
+  Users,
+  Truck,
+  Tags,
+  Boxes,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useActiveClient } from "@/context/client-context";
@@ -22,14 +26,35 @@ import {
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 
-const nav = [
-  { to: "/", label: "Cockpit", icon: LayoutDashboard },
-  { to: "/lancamentos", label: "Lançamentos", icon: ArrowLeftRight },
-  { to: "/conciliacao", label: "Conciliação", icon: Landmark },
-  { to: "/safras", label: "Safras & Glebas", icon: Sprout },
-  { to: "/fluxo-de-caixa", label: "Fluxo de Caixa", icon: LineChart },
-  { to: "/dre", label: "DRE Gerencial", icon: FileBarChart },
+const navGroups = [
+  {
+    label: "Operacional",
+    items: [
+      { to: "/", label: "Cockpit", icon: LayoutDashboard },
+      { to: "/lancamentos", label: "Lançamentos", icon: ArrowLeftRight },
+      { to: "/conciliacao", label: "Conciliação", icon: Landmark },
+      { to: "/safras", label: "Safras & Glebas", icon: Sprout },
+    ],
+  },
+  {
+    label: "Análise",
+    items: [
+      { to: "/fluxo-de-caixa", label: "Fluxo de Caixa", icon: LineChart },
+      { to: "/dre", label: "DRE Gerencial", icon: FileBarChart },
+    ],
+  },
+  {
+    label: "Cadastros",
+    items: [
+      { to: "/clientes", label: "Clientes", icon: Users },
+      { to: "/fornecedores", label: "Fornecedores", icon: Truck },
+      { to: "/categorias", label: "Categorias", icon: Tags },
+      { to: "/centros-de-custo", label: "Centros de Custo", icon: Boxes },
+    ],
+  },
 ] as const;
+
+const nav = navGroups.flatMap((g) => g.items);
 
 const kindLabel: Record<string, string> = { PF: "Pessoa Física", PJ: "Pessoa Jurídica", RURAL: "Produtor Rural" };
 
@@ -58,17 +83,24 @@ export function AppShell({
             <p className="text-[11px] text-muted-foreground">BPO Financeiro</p>
           </div>
         </div>
-        <nav className="flex-1 space-y-1 px-3">
-          {nav.map((item) => (
-            <Link
-              key={item.to}
-              to={item.to}
-              activeOptions={{ exact: item.to === "/" }}
-              className="flex items-center gap-3 rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[status=active]:bg-sidebar-accent data-[status=active]:font-medium data-[status=active]:text-sidebar-primary"
-            >
-              <item.icon className="size-4" />
-              {item.label}
-            </Link>
+        <nav className="flex-1 space-y-4 overflow-y-auto px-3 pb-4">
+          {navGroups.map((group) => (
+            <div key={group.label} className="space-y-1">
+              <p className="px-3 pt-1 text-[10px] font-semibold tracking-widest text-muted-foreground uppercase">
+                {group.label}
+              </p>
+              {group.items.map((item) => (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  activeOptions={{ exact: item.to === "/" }}
+                  className="flex items-center gap-3 rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[status=active]:bg-sidebar-accent data-[status=active]:font-medium data-[status=active]:text-sidebar-primary"
+                >
+                  <item.icon className="size-4" />
+                  {item.label}
+                </Link>
+              ))}
+            </div>
           ))}
         </nav>
         <div className="m-3 rounded-md border border-sidebar-border bg-sidebar-accent/40 p-3">
