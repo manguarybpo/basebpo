@@ -28,6 +28,7 @@ import { Route as NotasFiscaisRouteImport } from './routes/notas-fiscais'
 import { Route as ObrigacoesRouteImport } from './routes/obrigacoes'
 import { Route as PainelRouteImport } from './routes/painel'
 import { Route as PermissoesRouteImport } from './routes/permissoes'
+import { Route as PortalRouteImport } from './routes/portal'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SafrasRouteImport } from './routes/safras'
 
@@ -126,6 +127,11 @@ const PermissoesRoute = PermissoesRouteImport.update({
   path: '/permissoes',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PortalRoute = PortalRouteImport.update({
+  id: '/portal',
+  path: '/portal',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
   id: '/reset-password',
   path: '/reset-password',
@@ -157,6 +163,7 @@ export interface FileRoutesByFullPath {
   '/obrigacoes': typeof ObrigacoesRoute
   '/painel': typeof PainelRoute
   '/permissoes': typeof PermissoesRoute
+  '/portal': typeof PortalRoute
   '/reset-password': typeof ResetPasswordRoute
   '/safras': typeof SafrasRoute
 }
@@ -180,6 +187,7 @@ export interface FileRoutesByTo {
   '/obrigacoes': typeof ObrigacoesRoute
   '/painel': typeof PainelRoute
   '/permissoes': typeof PermissoesRoute
+  '/portal': typeof PortalRoute
   '/reset-password': typeof ResetPasswordRoute
   '/safras': typeof SafrasRoute
 }
@@ -204,6 +212,7 @@ export interface FileRoutesById {
   '/obrigacoes': typeof ObrigacoesRoute
   '/painel': typeof PainelRoute
   '/permissoes': typeof PermissoesRoute
+  '/portal': typeof PortalRoute
   '/reset-password': typeof ResetPasswordRoute
   '/safras': typeof SafrasRoute
 }
@@ -229,6 +238,7 @@ export interface FileRouteTypes {
     | '/obrigacoes'
     | '/painel'
     | '/permissoes'
+    | '/portal'
     | '/reset-password'
     | '/safras'
   fileRoutesByTo: FileRoutesByTo
@@ -252,6 +262,7 @@ export interface FileRouteTypes {
     | '/obrigacoes'
     | '/painel'
     | '/permissoes'
+    | '/portal'
     | '/reset-password'
     | '/safras'
   id:
@@ -275,6 +286,7 @@ export interface FileRouteTypes {
     | '/obrigacoes'
     | '/painel'
     | '/permissoes'
+    | '/portal'
     | '/reset-password'
     | '/safras'
   fileRoutesById: FileRoutesById
@@ -299,6 +311,7 @@ export interface RootRouteChildren {
   ObrigacoesRoute: typeof ObrigacoesRoute
   PainelRoute: typeof PainelRoute
   PermissoesRoute: typeof PermissoesRoute
+  PortalRoute: typeof PortalRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SafrasRoute: typeof SafrasRoute
 }
@@ -438,6 +451,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PermissoesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/portal': {
+      id: '/portal'
+      path: '/portal'
+      fullPath: '/portal'
+      preLoaderRoute: typeof PortalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/reset-password': {
       id: '/reset-password'
       path: '/reset-password'
@@ -475,6 +495,7 @@ const rootRouteChildren: RootRouteChildren = {
   ObrigacoesRoute: ObrigacoesRoute,
   PainelRoute: PainelRoute,
   PermissoesRoute: PermissoesRoute,
+  PortalRoute: PortalRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SafrasRoute: SafrasRoute,
 }
