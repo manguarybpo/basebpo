@@ -52,7 +52,7 @@ export const allModules: ModuleId[] = [
 ];
 
 export const moduleLabel: Record<ModuleId, string> = {
-  cockpit: "Cockpit",
+  cockpit: "Painel principal",
   painel: "Painel do operador",
   lancamentos: "Lançamentos",
   conciliacao: "Conciliação",
