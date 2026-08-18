@@ -13,7 +13,8 @@ type Ctx = {
   signOut: () => Promise<void>;
 };
 
-export const MASTER_EMAIL = "iago.carvalho1@mail.uft.edu.br";
+// Lista com os 3 Super Administradores com acesso total
+export const MASTER_EMAILS = ["iago.carvalho1@mail.uft.edu.br", "imanguary@gmail.com", "manguarypessoal@gmail.com"];
 
 const AuthContext = createContext<Ctx | null>(null);
 
@@ -37,11 +38,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const uid = session?.user.id;
+    const email = (session?.user.email ?? "").trim().toLowerCase();
+
     if (!uid) {
       setRole(null);
       setFullName("");
       return;
     }
+
+    const isMasterUser = MASTER_EMAILS.includes(email);
+
     let active = true;
     void (async () => {
       const [{ data: roles }, { data: profile }] = await Promise.all([
@@ -49,14 +55,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         supabase.from("profiles").select("full_name").eq("id", uid).maybeSingle(),
       ]);
       if (!active) return;
+
       const list = (roles ?? []).map((r) => r.role as Role);
-      setRole(list.includes("admin") ? "admin" : (list[0] ?? "bpo"));
+
+      // Garante papel de admin para os e-mails Master mesmo se o banco estiver vazio
+      if (isMasterUser || list.includes("admin")) {
+        setRole("admin");
+      } else {
+        setRole(list[0] ?? "bpo");
+      }
+
       setFullName(profile?.full_name || session.user.email || "");
     })();
+
     return () => {
       active = false;
     };
   }, [session]);
+
+  const currentEmail = (session?.user.email ?? "").trim().toLowerCase();
+  const isMaster = MASTER_EMAILS.includes(currentEmail);
 
   return (
     <AuthContext.Provider
@@ -64,10 +82,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loading,
         session,
         user: session?.user ?? null,
-        role,
+        role: isMaster ? "admin" : role,
         fullName,
-        isMaster:
-          (session?.user.email ?? "").trim().toLowerCase() === MASTER_EMAIL,
+        isMaster,
         signOut: async () => {
           await supabase.auth.signOut();
         },
