@@ -168,7 +168,7 @@ export type UserProfile = {
 export const users: UserProfile[] = [
   {
     id: "u-admin",
-    name: "Iago Pereira",
+    name: "Iago Carvalho Pereira",
     initials: "IP",
     email: "iago.carvalho1@mail.uft.edu.br",
     role: "admin",
