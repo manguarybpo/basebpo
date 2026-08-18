@@ -24,6 +24,7 @@ export const clients: Client[] = [
   { id: "mercantil-boa-praca", name: "Mercantil Boa Praça Ltda", doc: "22.784.116/0001-45", kind: "PJ", segment: "comercio", city: "Goiânia / GO", balance: 428900, pendingRecon: 7, dueToday: 2, overdue: 1, health: "atencao" },
   { id: "ana-farias-design", name: "Ana Beatriz Farias (MEI)", doc: "987.654.321-00", kind: "PF", segment: "servicos", city: "Palmas / TO", balance: 38750, pendingRecon: 3, dueToday: 1, overdue: 0, health: "ok" },
   { id: "metalur-tocantins", name: "Metalúrgica Tocantins S/A", doc: "31.900.554/0001-12", kind: "PJ", segment: "industria", city: "Araguaína / TO", balance: 1875300, pendingRecon: 9, dueToday: 4, overdue: 2, health: "critico" },
+  { id: "familia-carvalho", name: "Família Carvalho (Pessoal)", doc: "456.789.123-00", kind: "PF", segment: "pessoal", city: "Palmas / TO", balance: 24380, pendingRecon: 5, dueToday: 2, overdue: 1, health: "atencao" },
 ];
 
 export type Commodity = {
