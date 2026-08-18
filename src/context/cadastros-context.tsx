@@ -29,7 +29,7 @@ const STORAGE_KEY = "agrobpo:cadastros";
 type Stored = { parties: Party[]; categories: Category[]; costCenters: CostCenter[] };
 
 export function CadastrosProvider({ children }: { children: ReactNode }) {
-  const { client, scopedClientIds } = useActiveClient();
+  const { client, clients: allClients, scopedClientIds } = useActiveClient();
   const [parties, setParties] = useState<Party[]>(initialParties);
   const [categories, setCategories] = useState<Category[]>(initialCategories);
   const [costCenters, setCostCenters] = useState<CostCenter[]>(initialCostCenters);
@@ -61,12 +61,16 @@ export function CadastrosProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Ctx>(
     () => {
-      const inScope = <T extends { clientId: string }>(rows: T[], seed: (id: string) => T[]) => {
+      const segmentOf = (id: string) => allClients.find((c) => c.id === id)?.segment;
+      const inScope = <T extends { clientId: string }>(
+        rows: T[],
+        seed: (id: string, segment?: string) => T[],
+      ) => {
         const ids = scopedClientIds;
         const existing = rows.filter((r) => ids.includes(r.clientId));
         // clientes sem cadastros ainda recebem o plano padrão individual
         const missing = ids.filter((id) => !rows.some((r) => r.clientId === id));
-        return [...existing, ...missing.flatMap(seed)];
+        return [...existing, ...missing.flatMap((id) => seed(id, segmentOf(id)))];
       };
       return {
         parties: parties.filter((p) => scopedClientIds.includes(p.clientId)),
@@ -81,31 +85,39 @@ export function CadastrosProvider({ children }: { children: ReactNode }) {
           ]),
         addCategory: (c) =>
           setCategories((prev) => [
-            ...(prev.some((x) => x.clientId === client.id) ? [] : seedCategories(client.id)),
+            ...(prev.some((x) => x.clientId === client.id)
+              ? []
+              : seedCategories(client.id, client.segment)),
             { ...c, clientId: client.id, id: `c${Date.now()}` },
             ...prev,
           ]),
         addCategories: (rows) =>
           setCategories((prev) => [
-            ...(prev.some((x) => x.clientId === client.id) ? [] : seedCategories(client.id)),
+            ...(prev.some((x) => x.clientId === client.id)
+              ? []
+              : seedCategories(client.id, client.segment)),
             ...rows.map((c, i) => ({ ...c, clientId: client.id, id: `c${Date.now()}-${i}` })),
             ...prev,
           ]),
         addCostCenter: (c) =>
           setCostCenters((prev) => [
-            ...(prev.some((x) => x.clientId === client.id) ? [] : seedCostCenters(client.id)),
+            ...(prev.some((x) => x.clientId === client.id)
+              ? []
+              : seedCostCenters(client.id, client.segment)),
             { ...c, clientId: client.id, id: `cc${Date.now()}` },
             ...prev,
           ]),
         addCostCenters: (rows) =>
           setCostCenters((prev) => [
-            ...(prev.some((x) => x.clientId === client.id) ? [] : seedCostCenters(client.id)),
+            ...(prev.some((x) => x.clientId === client.id)
+              ? []
+              : seedCostCenters(client.id, client.segment)),
             ...rows.map((c, i) => ({ ...c, clientId: client.id, id: `cc${Date.now()}-${i}` })),
             ...prev,
           ]),
       };
     },
-    [parties, categories, costCenters, client.id, scopedClientIds],
+    [parties, categories, costCenters, client.id, client.segment, allClients, scopedClientIds],
   );
 
   return <CadastrosContext.Provider value={value}>{children}</CadastrosContext.Provider>;
