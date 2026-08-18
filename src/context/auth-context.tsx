@@ -13,8 +13,15 @@ type Ctx = {
   signOut: () => Promise<void>;
 };
 
+// Mantido para compatibilidade com outros arquivos do sistema
+export const MASTER_EMAIL = "iago.carvalho1@mail.uft.edu.br";
+
 // Lista com os 3 Super Administradores com acesso total
-export const MASTER_EMAILS = ["iago.carvalho1@mail.uft.edu.br", "imanguary@gmail.com", "manguarypessoal@gmail.com"];
+export const MASTER_EMAILS: string[] = [
+  "iago.carvalho1@mail.uft.edu.br",
+  "imanguary@gmail.com",
+  "manguarypessoal@gmail.com",
+];
 
 const AuthContext = createContext<Ctx | null>(null);
 
@@ -29,16 +36,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(s);
       setLoading(false);
     });
+
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session);
       setLoading(false);
     });
-    return () => sub.subscription.unsubscribe();
+
+    return () => {
+      sub.subscription.unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
-    const uid = session?.user.id;
-    const email = (session?.user.email ?? "").trim().toLowerCase();
+    const uid = session?.user?.id;
+    const email = (session?.user?.email ?? "").trim().toLowerCase();
 
     if (!uid) {
       setRole(null);
@@ -50,22 +61,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     let active = true;
     void (async () => {
-      const [{ data: roles }, { data: profile }] = await Promise.all([
-        supabase.from("user_roles").select("role").eq("user_id", uid),
-        supabase.from("profiles").select("full_name").eq("id", uid).maybeSingle(),
-      ]);
-      if (!active) return;
+      try {
+        const [{ data: roles }, { data: profile }] = await Promise.all([
+          supabase.from("user_roles").select("role").eq("user_id", uid),
+          supabase.from("profiles").select("full_name").eq("id", uid).maybeSingle(),
+        ]);
 
-      const list = (roles ?? []).map((r) => r.role as Role);
+        if (!active) return;
 
-      // Garante papel de admin para os e-mails Master mesmo se o banco estiver vazio
-      if (isMasterUser || list.includes("admin")) {
-        setRole("admin");
-      } else {
-        setRole(list[0] ?? "bpo");
+        const list = (roles ?? []).map((r) => r.role as Role);
+
+        if (isMasterUser || list.includes("admin" as Role)) {
+          setRole("admin" as Role);
+        } else {
+          setRole((list[0] as Role) ?? ("bpo" as Role));
+        }
+
+        setFullName(profile?.full_name || session?.user?.email || "");
+      } catch (err) {
+        if (!active) return;
+        if (isMasterUser) {
+          setRole("admin" as Role);
+        } else {
+          setRole("bpo" as Role);
+        }
+        setFullName(session?.user?.email || "");
       }
-
-      setFullName(profile?.full_name || session.user.email || "");
     })();
 
     return () => {
@@ -73,7 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [session]);
 
-  const currentEmail = (session?.user.email ?? "").trim().toLowerCase();
+  const currentEmail = (session?.user?.email ?? "").trim().toLowerCase();
   const isMaster = MASTER_EMAILS.includes(currentEmail);
 
   return (
@@ -82,7 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loading,
         session,
         user: session?.user ?? null,
-        role: isMaster ? "admin" : role,
+        role: isMaster ? ("admin" as Role) : role,
         fullName,
         isMaster,
         signOut: async () => {

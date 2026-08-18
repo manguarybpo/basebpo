@@ -23,6 +23,7 @@ import { Route as DocumentosRouteImport } from './routes/documentos'
 import { Route as DreRouteImport } from './routes/dre'
 import { Route as FluxoDeCaixaRouteImport } from './routes/fluxo-de-caixa'
 import { Route as FornecedoresRouteImport } from './routes/fornecedores'
+import { Route as ImoveisRouteImport } from './routes/imoveis'
 import { Route as LancamentosRouteImport } from './routes/lancamentos'
 import { Route as NotasFiscaisRouteImport } from './routes/notas-fiscais'
 import { Route as ObrigacoesRouteImport } from './routes/obrigacoes'
@@ -102,6 +103,11 @@ const FornecedoresRoute = FornecedoresRouteImport.update({
   path: '/fornecedores',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ImoveisRoute = ImoveisRouteImport.update({
+  id: '/imoveis',
+  path: '/imoveis',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LancamentosRoute = LancamentosRouteImport.update({
   id: '/lancamentos',
   path: '/lancamentos',
@@ -158,6 +164,7 @@ export interface FileRoutesByFullPath {
   '/dre': typeof DreRoute
   '/fluxo-de-caixa': typeof FluxoDeCaixaRoute
   '/fornecedores': typeof FornecedoresRoute
+  '/imoveis': typeof ImoveisRoute
   '/lancamentos': typeof LancamentosRoute
   '/notas-fiscais': typeof NotasFiscaisRoute
   '/obrigacoes': typeof ObrigacoesRoute
@@ -182,6 +189,7 @@ export interface FileRoutesByTo {
   '/dre': typeof DreRoute
   '/fluxo-de-caixa': typeof FluxoDeCaixaRoute
   '/fornecedores': typeof FornecedoresRoute
+  '/imoveis': typeof ImoveisRoute
   '/lancamentos': typeof LancamentosRoute
   '/notas-fiscais': typeof NotasFiscaisRoute
   '/obrigacoes': typeof ObrigacoesRoute
@@ -207,6 +215,7 @@ export interface FileRoutesById {
   '/dre': typeof DreRoute
   '/fluxo-de-caixa': typeof FluxoDeCaixaRoute
   '/fornecedores': typeof FornecedoresRoute
+  '/imoveis': typeof ImoveisRoute
   '/lancamentos': typeof LancamentosRoute
   '/notas-fiscais': typeof NotasFiscaisRoute
   '/obrigacoes': typeof ObrigacoesRoute
@@ -233,6 +242,7 @@ export interface FileRouteTypes {
     | '/dre'
     | '/fluxo-de-caixa'
     | '/fornecedores'
+    | '/imoveis'
     | '/lancamentos'
     | '/notas-fiscais'
     | '/obrigacoes'
@@ -257,6 +267,7 @@ export interface FileRouteTypes {
     | '/dre'
     | '/fluxo-de-caixa'
     | '/fornecedores'
+    | '/imoveis'
     | '/lancamentos'
     | '/notas-fiscais'
     | '/obrigacoes'
@@ -281,6 +292,7 @@ export interface FileRouteTypes {
     | '/dre'
     | '/fluxo-de-caixa'
     | '/fornecedores'
+    | '/imoveis'
     | '/lancamentos'
     | '/notas-fiscais'
     | '/obrigacoes'
@@ -306,6 +318,7 @@ export interface RootRouteChildren {
   DreRoute: typeof DreRoute
   FluxoDeCaixaRoute: typeof FluxoDeCaixaRoute
   FornecedoresRoute: typeof FornecedoresRoute
+  ImoveisRoute: typeof ImoveisRoute
   LancamentosRoute: typeof LancamentosRoute
   NotasFiscaisRoute: typeof NotasFiscaisRoute
   ObrigacoesRoute: typeof ObrigacoesRoute
@@ -416,6 +429,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FornecedoresRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/imoveis': {
+      id: '/imoveis'
+      path: '/imoveis'
+      fullPath: '/imoveis'
+      preLoaderRoute: typeof ImoveisRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/lancamentos': {
       id: '/lancamentos'
       path: '/lancamentos'
@@ -490,6 +510,7 @@ const rootRouteChildren: RootRouteChildren = {
   DreRoute: DreRoute,
   FluxoDeCaixaRoute: FluxoDeCaixaRoute,
   FornecedoresRoute: FornecedoresRoute,
+  ImoveisRoute: ImoveisRoute,
   LancamentosRoute: LancamentosRoute,
   NotasFiscaisRoute: NotasFiscaisRoute,
   ObrigacoesRoute: ObrigacoesRoute,
