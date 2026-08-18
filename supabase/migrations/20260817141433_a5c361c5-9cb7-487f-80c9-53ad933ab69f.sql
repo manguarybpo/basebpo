@@ -6,5 +6,5 @@ select u.id,
     else 'cliente'::app_role
   end
 from auth.users u
-where u.email in ('iago@agrobpo.com.br','marina@bpoflow.com.br','joao@fazendasrita.com.br','financeiro@boapraca.com.br','ana@anafarias.design')
+where u.email in ('iago.carvalho1@mail.uft.edu.br','marina@bpoflow.com.br','joao@fazendasrita.com.br','financeiro@boapraca.com.br','ana@anafarias.design')
 on conflict (user_id, role) do nothing;

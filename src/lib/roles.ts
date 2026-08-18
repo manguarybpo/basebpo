@@ -46,9 +46,26 @@ export const moduleByPath: Record<string, ModuleId> = {
 };
 
 export const allModules: ModuleId[] = [
-  "cockpit", "painel", "lancamentos", "conciliacao", "safras", "contratos", "notas-fiscais",
-  "boletos", "agenda", "calendario", "portal", "documentos", "obrigacoes", "fluxo", "dre",
-  "clientes", "fornecedores", "categorias", "centros", "permissoes",
+  "cockpit",
+  "painel",
+  "lancamentos",
+  "conciliacao",
+  "safras",
+  "contratos",
+  "notas-fiscais",
+  "boletos",
+  "agenda",
+  "calendario",
+  "portal",
+  "documentos",
+  "obrigacoes",
+  "fluxo",
+  "dre",
+  "clientes",
+  "fornecedores",
+  "categorias",
+  "centros",
+  "permissoes",
 ];
 
 export const moduleLabel: Record<ModuleId, string> = {
@@ -79,7 +96,10 @@ export const pathByModule: Record<ModuleId, string> = Object.fromEntries(
 ) as Record<ModuleId, string>;
 
 export const moduleGroups: { label: string; modules: ModuleId[] }[] = [
-  { label: "Operacional", modules: ["cockpit", "painel", "lancamentos", "conciliacao", "safras", "agenda", "calendario", "portal"] },
+  {
+    label: "Operacional",
+    modules: ["cockpit", "painel", "lancamentos", "conciliacao", "safras", "agenda", "calendario", "portal"],
+  },
   { label: "Documentos & Obrigações", modules: ["contratos", "notas-fiscais", "boletos", "documentos", "obrigacoes"] },
   { label: "Análise", modules: ["fluxo", "dre"] },
   { label: "Cadastros", modules: ["clientes", "fornecedores", "categorias", "centros"] },
@@ -90,8 +110,40 @@ export type PermissionMatrix = Record<Role, ModuleId[]>;
 
 export const defaultRolePermissions: PermissionMatrix = {
   admin: allModules,
-  bpo: ["cockpit", "painel", "lancamentos", "conciliacao", "safras", "clientes", "contratos", "notas-fiscais", "boletos", "agenda", "calendario", "portal", "documentos", "obrigacoes", "fluxo", "dre", "fornecedores", "categorias", "centros"],
-  cliente: ["cockpit", "portal", "agenda", "lancamentos", "calendario", "documentos", "obrigacoes", "notas-fiscais", "boletos", "fluxo", "dre"],
+  bpo: [
+    "cockpit",
+    "painel",
+    "lancamentos",
+    "conciliacao",
+    "safras",
+    "clientes",
+    "contratos",
+    "notas-fiscais",
+    "boletos",
+    "agenda",
+    "calendario",
+    "portal",
+    "documentos",
+    "obrigacoes",
+    "fluxo",
+    "dre",
+    "fornecedores",
+    "categorias",
+    "centros",
+  ],
+  cliente: [
+    "cockpit",
+    "portal",
+    "agenda",
+    "lancamentos",
+    "calendario",
+    "documentos",
+    "obrigacoes",
+    "notas-fiscais",
+    "boletos",
+    "fluxo",
+    "dre",
+  ],
 };
 
 /** Sempre garantido para o admin, para não haver bloqueio total da conta. */
@@ -114,11 +166,46 @@ export type UserProfile = {
 };
 
 export const users: UserProfile[] = [
-  { id: "u-admin", name: "Iago Pereira", initials: "IP", email: "iago@agrobpo.com.br", role: "admin", clientIds: null },
-  { id: "u-bpo", name: "Marina Souza", initials: "MS", email: "marina@bpoflow.com.br", role: "bpo", clientIds: ["faz-santa-rita", "prod-jm-oliveira", "mercantil-boa-praca", "ana-farias-design"] },
-  { id: "u-cliente", name: "João M. Oliveira (PF rural)", initials: "JO", email: "joao@fazendasrita.com.br", role: "cliente", clientIds: ["prod-jm-oliveira"] },
-  { id: "u-cliente-pj", name: "Mercantil Boa Praça (PJ)", initials: "MB", email: "financeiro@boapraca.com.br", role: "cliente", clientIds: ["mercantil-boa-praca"] },
-  { id: "u-cliente-mei", name: "Ana B. Farias (PF)", initials: "AF", email: "ana@anafarias.design", role: "cliente", clientIds: ["ana-farias-design"] },
+  {
+    id: "u-admin",
+    name: "Iago Pereira",
+    initials: "IP",
+    email: "iago.carvalho1@mail.uft.edu.br",
+    role: "admin",
+    clientIds: null,
+  },
+  {
+    id: "u-bpo",
+    name: "Marina Souza",
+    initials: "MS",
+    email: "marina@bpoflow.com.br",
+    role: "bpo",
+    clientIds: ["faz-santa-rita", "prod-jm-oliveira", "mercantil-boa-praca", "ana-farias-design"],
+  },
+  {
+    id: "u-cliente",
+    name: "João M. Oliveira (PF rural)",
+    initials: "JO",
+    email: "joao@fazendasrita.com.br",
+    role: "cliente",
+    clientIds: ["prod-jm-oliveira"],
+  },
+  {
+    id: "u-cliente-pj",
+    name: "Mercantil Boa Praça (PJ)",
+    initials: "MB",
+    email: "financeiro@boapraca.com.br",
+    role: "cliente",
+    clientIds: ["mercantil-boa-praca"],
+  },
+  {
+    id: "u-cliente-mei",
+    name: "Ana B. Farias (PF)",
+    initials: "AF",
+    email: "ana@anafarias.design",
+    role: "cliente",
+    clientIds: ["ana-farias-design"],
+  },
 ];
 
 export function canAccess(matrix: PermissionMatrix, role: Role, moduleId: ModuleId) {
