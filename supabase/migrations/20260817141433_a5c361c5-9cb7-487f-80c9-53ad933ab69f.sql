@@ -1,7 +1,7 @@
 insert into public.user_roles (user_id, role)
 select u.id,
   case u.email
-    when 'iago@agrobpo.com.br' then 'admin'::app_role
+    when 'iago.carvalho1@mail.uft.edu.br' then 'admin'::app_role
     when 'marina@bpoflow.com.br' then 'bpo'::app_role
     else 'cliente'::app_role
   end
