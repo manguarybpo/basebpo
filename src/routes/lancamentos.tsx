@@ -29,7 +29,7 @@ import {
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useActiveClient } from "@/context/client-context";
-import { entries as initialEntries, commodities } from "@/lib/mock-data";
+import { entries as initialEntries } from "@/lib/mock-data";
 import { brl, dateBR, maskCurrency, maskDate } from "@/lib/format";
 
 export const Route = createFileRoute("/lancamentos")({
@@ -45,6 +45,15 @@ export const Route = createFileRoute("/lancamentos")({
   component: LancamentosPage,
 });
 
+// Cotações oficiais para indexação
+const marketCommodities = [
+  { id: "soja", name: "Soja (Cepea Paranaguá)", unit: "sc 60kg", price: 151.36 },
+  { id: "milho", name: "Milho (Cepea Campinas)", unit: "sc 60kg", price: 68.5 },
+  { id: "boi", name: "Boi Gordo (@ B3)", unit: "@ arroba", price: 318.5 },
+  { id: "cafe", name: "Café Arábica (Cepea)", unit: "sc 60kg", price: 1815.45 },
+  { id: "dolar", name: "Dólar Comercial (USD)", unit: "USD", price: 5.17 },
+];
+
 export function LancamentosPage() {
   const { client } = useActiveClient();
   const [entries, setEntries] = useState(
@@ -52,7 +61,6 @@ export function LancamentosPage() {
       .filter((e) => e.clientId === client.id)
       .map((e, idx) => ({
         ...e,
-        // Garante coerência de conciliação
         isReconciled: idx % 2 === 0,
         reconciledAccount: idx % 2 === 0 ? "Banco Inter (C/C)" : undefined,
       })),
@@ -62,7 +70,6 @@ export function LancamentosPage() {
   const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
 
-  // Form states
   const [desc, setDesc] = useState("");
   const [counterparty, setCounterparty] = useState("");
   const [category, setCategory] = useState("Insumos");
@@ -75,7 +82,7 @@ export function LancamentosPage() {
   const [attachmentName, setAttachmentName] = useState<string>("");
   const [isDragging, setIsDragging] = useState(false);
 
-  const activeQuote = commodities.find((c) => c.id === selectedCommodity)?.price || 132.4;
+  const activeQuote = marketCommodities.find((c) => c.id === selectedCommodity)?.price || 151.36;
   const computedCommodityAmount = isIndexed ? commodityQty * activeQuote : 0;
 
   const handleSaveEntry = () => {
@@ -145,7 +152,7 @@ export function LancamentosPage() {
             <DialogHeader>
               <DialogTitle>Cadastrar Lançamento Financeiro</DialogTitle>
               <DialogDescription>
-                Registre títulos a pagar/receber com suporte a anexo por arraste e cotações agro.
+                Registre títulos a pagar/receber com conversão dinâmica por cotação de mercado.
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-2">
@@ -194,7 +201,7 @@ export function LancamentosPage() {
                 </div>
               </div>
 
-              {/* ANEXO DE COMPROVANTE POR ARRASTE */}
+              {/* ANEXO POR ARRASTE */}
               <div
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -231,11 +238,11 @@ export function LancamentosPage() {
                 />
               </div>
 
-              {/* INDEXADOR DE COMMODITIES */}
+              {/* INDEXADOR DE COMMODITIES E COTAÇÕES REAIS */}
               <div className="rounded-lg border border-border bg-secondary/30 p-3.5 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
-                    <Sprout className="size-4" /> Indexar por Commodity (Agro)
+                    <Sprout className="size-4" /> Indexar por Commodity / Moeda
                   </span>
                   <input
                     type="checkbox"
@@ -248,13 +255,13 @@ export function LancamentosPage() {
                 {isIndexed ? (
                   <div className="grid grid-cols-2 gap-3 pt-2">
                     <div className="space-y-1">
-                      <Label className="text-xs">Commodity</Label>
+                      <Label className="text-xs">Moeda / Commodity</Label>
                       <Select value={selectedCommodity} onValueChange={setSelectedCommodity}>
                         <SelectTrigger>
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          {commodities.map((c) => (
+                          {marketCommodities.map((c) => (
                             <SelectItem key={c.id} value={c.id}>
                               {c.name} ({brl(c.price)}/{c.unit})
                             </SelectItem>
@@ -263,7 +270,7 @@ export function LancamentosPage() {
                       </Select>
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs">Quantidade (Sacas/Arrobas)</Label>
+                      <Label className="text-xs">Quantidade (Sacas/Arrobas/USD)</Label>
                       <Input
                         type="number"
                         value={commodityQty}
@@ -271,7 +278,7 @@ export function LancamentosPage() {
                       />
                     </div>
                     <div className="col-span-2 rounded bg-background p-2 text-right text-xs">
-                      Valor Previsto em R$:{" "}
+                      Valor Convertido em R$:{" "}
                       <strong className="text-sm font-bold text-primary">{brl(computedCommodityAmount)}</strong>
                     </div>
                   </div>
@@ -298,7 +305,7 @@ export function LancamentosPage() {
       }
     >
       <div className="panel p-5 space-y-4">
-        {/* BARRA DE FILTROS COERENTES */}
+        {/* BARRA DE FILTROS */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -351,7 +358,7 @@ export function LancamentosPage() {
           </div>
         </div>
 
-        {/* TABELA DE LANÇAMENTOS COM COERÊNCIA DE CONCILIAÇÃO */}
+        {/* TABELA DE LANÇAMENTOS */}
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="border-b border-border text-left text-xs text-muted-foreground">
@@ -372,7 +379,8 @@ export function LancamentosPage() {
                     {entry.description}
                     {entry.indexed && (
                       <Badge variant="outline" className="ml-2 border-primary/40 text-[10px] text-primary">
-                        {entry.indexed.qty} sc {entry.indexed.commodity}
+                        {entry.indexed.qty} {entry.indexed.commodity === "dolar" ? "USD" : "sc"} (
+                        {entry.indexed.commodity})
                       </Badge>
                     )}
                     {entry.attachment && (
