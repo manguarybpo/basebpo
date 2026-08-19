@@ -2,25 +2,17 @@ import { useState, useMemo } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   AlertTriangle,
-  ArrowDownLeft,
-  ArrowUpRight,
   CalendarClock,
   CircleCheck,
   Landmark,
-  Layers,
   LineChart as LineChartIcon,
-  PieChart as PieChartIcon,
   Plus,
-  Sprout,
-  TrendingDown,
   TrendingUp,
   Wallet,
 } from "lucide-react";
 import {
   AreaChart,
   Area,
-  BarChart,
-  Bar,
   PieChart,
   Pie,
   Cell,
@@ -33,8 +25,9 @@ import {
 } from "recharts";
 import { AppShell } from "@/components/AppShell";
 import { useActiveClient } from "@/context/client-context";
-import { bankLines, entries, glebas, commodities } from "@/lib/mock-data";
-import { brl, dateBR, num } from "@/lib/format";
+import { useAuth } from "@/context/auth-context";
+import { bankLines, entries, glebas } from "@/lib/mock-data";
+import { brl, dateBR } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -45,10 +38,10 @@ import { segments } from "@/lib/segments";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Cockpit Executivo — BPO Flow" },
+      { title: "Cockpit Financeiro — BPO Flow" },
       {
         name: "description",
-        content: "Painel de controle financeiro executivo com gráficos de fluxo e conciliação BPO.",
+        content: "Painel executivo financeiro isolado por cliente.",
       },
     ],
   }),
@@ -83,23 +76,27 @@ const healthLabel: Record<string, string> = { ok: "Em dia", atencao: "Atenção"
 
 function PainelPrincipal() {
   const { client, clients: myClients, setClientId } = useActiveClient();
-  const clientEntries = entries.filter((e) => e.clientId === client.id);
-  const pending = bankLines.filter((b) => b.clientId === client.id);
-  const areas = glebas.filter((g) => g.clientId === client.id);
+  const { isMaster } = useAuth();
 
-  const consolidado = myClients.reduce((s, c) => s + (c.balance || 0), 0);
+  // ISOLAMENTO ESTRITO: Todos os dados pertencem EXCLUSIVAMENTE ao cliente ativo
+  const clientEntries = useMemo(() => entries.filter((e) => e.clientId === client.id), [client.id]);
+  const pending = useMemo(() => bankLines.filter((b) => b.clientId === client.id), [client.id]);
+  const areas = useMemo(() => glebas.filter((g) => g.clientId === client.id), [client.id]);
+
+  const saldoCliente = client.balance || 0;
+  const consolidadoCarteira = myClients.reduce((s, c) => s + (c.balance || 0), 0);
   const aReceber = clientEntries.filter((e) => e.type === "receber").reduce((s, e) => s + e.amount, 0);
   const aPagar = clientEntries.filter((e) => e.type === "pagar").reduce((s, e) => s + e.amount, 0);
 
   return (
     <AppShell
-      title="Cockpit Executivo de BPO"
-      subtitle={`Gestão Financeira & Análise de Resultados · ${client.name} (${client.city})`}
+      title="Cockpit do Cliente Ativo"
+      subtitle={`Gestão Financeira e Resultados Isolados · ${client.name} (${client.city})`}
       actions={
         <div className="flex items-center gap-2">
           <Link to="/conciliacao">
             <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white">
-              <Landmark className="size-4" /> Conciliação Bancária
+              <Landmark className="size-4" /> Conciliação
             </Button>
           </Link>
           <Link to="/lancamentos">
@@ -110,61 +107,63 @@ function PainelPrincipal() {
         </div>
       }
     >
-      {/* 4 CARDS KPIS PRINCIPAIS */}
+      {/* 4 CARDS KPIS — ESTRITAMENTE DO CLIENTE ATIVO */}
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
           icon={Wallet}
-          label="Saldo Consolidado (Carteira)"
-          value={brl(consolidado)}
-          hint={`${myClients.length} contas monitoradas`}
+          label="Saldo em Conta (Cliente Ativo)"
+          value={brl(saldoCliente)}
+          hint={`Disponível em ${client.name}`}
           tone="primary"
         />
         <Kpi
           icon={TrendingUp}
           label="A Receber (Próximos 30 dias)"
           value={brl(aReceber)}
-          hint={`${clientEntries.filter((e) => e.type === "receber").length} títulos a faturar`}
+          hint={`${clientEntries.filter((e) => e.type === "receber").length} títulos previstos`}
           tone="success"
         />
         <Kpi
           icon={CalendarClock}
           label="A Pagar (Cliente Ativo)"
           value={brl(aPagar)}
-          hint={`${client.dueToday} contas vencendo hoje`}
+          hint={`${client.dueToday || 0} contas vencendo hoje`}
           tone="warning"
         />
         <Kpi
           icon={AlertTriangle}
           label="Pendências de Conciliação"
           value={`${pending.length} itens`}
-          hint={`${client.overdue} lançamentos em atraso`}
+          hint={`${client.overdue || 0} títulos em atraso`}
           tone="destructive"
         />
       </section>
 
-      {/* PAINEL DE ABAS (GRÁFICOS, VISÃO DO CLIENTE E CARTEIRA) */}
+      {/* ABAS COM PROTEÇÃO DE ACESSO PARA CARTEIRA CONSOLIDADA */}
       <Tabs defaultValue="graficos" className="space-y-4">
         <TabsList className="bg-secondary/60 p-1">
           <TabsTrigger value="graficos" className="text-xs font-semibold px-4">
-            <LineChartIcon className="size-3.5 mr-1.5" /> Visão Gráfica & Fluxo
+            <LineChartIcon className="size-3.5 mr-1.5" /> Visão Financeira do Cliente
           </TabsTrigger>
           <TabsTrigger value="operacional" className="text-xs font-semibold px-4">
-            Agenda & Safras
+            Agenda & Safras do Cliente
           </TabsTrigger>
-          <TabsTrigger value="carteira" className="text-xs font-semibold px-4">
-            Carteira Multi-Cliente ({myClients.length})
-          </TabsTrigger>
+          {/* A ABA DE CARTEIRA CONSOLIDADA SÓ É VISÍVEL PARA SUPER ADMIN */}
+          {isMaster && (
+            <TabsTrigger value="carteira" className="text-xs font-semibold px-4">
+              Carteira Multi-Cliente ({myClients.length})
+            </TabsTrigger>
+          )}
         </TabsList>
 
-        {/* ABA 1: GRÁFICOS INTERATIVOS DE FLUXO E DESPESAS */}
+        {/* ABA 1: GRÁFICOS DO CLIENTE ATIVO */}
         <TabsContent value="graficos" className="space-y-6">
           <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
-            {/* Gráfico de Evolução de Caixa */}
             <div className="panel p-5 space-y-4">
               <div className="flex items-center justify-between border-b border-border pb-3">
                 <div>
-                  <h3 className="text-sm font-bold">Evolução Mensal de Entradas vs. Saídas</h3>
-                  <p className="text-xs text-muted-foreground">Histórico realizado e projeção para o cliente</p>
+                  <h3 className="text-sm font-bold">Evolução de Caixa — {client.name}</h3>
+                  <p className="text-xs text-muted-foreground">Histórico realizado e projeção do cliente ativo</p>
                 </div>
                 <Badge variant="outline" className="text-xs border-primary/40 text-primary">
                   Exercício 2026
@@ -220,12 +219,11 @@ function PainelPrincipal() {
               </div>
             </div>
 
-            {/* Gráfico de Pizza: Composição de Despesas */}
             <div className="panel p-5 space-y-4">
               <div className="flex items-center justify-between border-b border-border pb-3">
                 <div>
-                  <h3 className="text-sm font-bold">Composição de Despesas por Categoria</h3>
-                  <p className="text-xs text-muted-foreground">Distribuição percentual dos custos</p>
+                  <h3 className="text-sm font-bold">Distribuição de Despesas</h3>
+                  <p className="text-xs text-muted-foreground">Custos exclusivos de {client.name}</p>
                 </div>
               </div>
 
@@ -262,20 +260,19 @@ function PainelPrincipal() {
           </div>
         </TabsContent>
 
-        {/* ABA 2: AGENDA OPERACIONAL & SAFRAS */}
+        {/* ABA 2: OPERACIONAL DO CLIENTE */}
         <TabsContent value="operacional" className="space-y-6">
           <div className="grid gap-6 xl:grid-cols-3">
-            {/* Lançamentos Recentes */}
             <div className="panel xl:col-span-2 p-5 space-y-4">
               <div className="flex items-center justify-between border-b border-border pb-3">
-                <h3 className="text-sm font-bold">Agenda de Pagamentos & Recebimentos</h3>
+                <h3 className="text-sm font-bold">Próximos Pagamentos e Recebimentos</h3>
                 <Link to="/lancamentos" className="text-xs text-primary hover:underline font-medium">
                   Ver todos →
                 </Link>
               </div>
 
               <div className="divide-y divide-border text-sm">
-                {clientEntries.slice(0, 6).map((e) => (
+                {clientEntries.slice(0, 5).map((e) => (
                   <div key={e.id} className="flex items-center justify-between py-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <span
@@ -302,17 +299,16 @@ function PainelPrincipal() {
               </div>
             </div>
 
-            {/* Ocupação por Cultura / Safra */}
             <div className="panel p-5 space-y-4">
               <div className="flex items-center justify-between border-b border-border pb-3">
-                <h3 className="text-sm font-bold">Ocupação & Centros de Custo</h3>
+                <h3 className="text-sm font-bold">Safras & Centros de Custo</h3>
                 <Badge variant="outline" className="border-primary/40 text-primary text-[10px]">
                   {segments[client.segment]?.label}
                 </Badge>
               </div>
 
               {areas.length > 0 ? (
-                <ul className="space-y-3.5 pt-1">
+                <ul className="space-y-3 pt-1">
                   {areas.map((g) => {
                     const total = areas.reduce((s, x) => s + x.hectares, 0);
                     const pct = Math.round((g.hectares / total) * 100);
@@ -333,76 +329,81 @@ function PainelPrincipal() {
                 </ul>
               ) : (
                 <p className="text-xs text-muted-foreground py-8 text-center">
-                  Nenhuma área cadastrada para este cliente.
+                  Nenhuma safra cadastrada para este cliente.
                 </p>
               )}
             </div>
           </div>
         </TabsContent>
 
-        {/* ABA 3: CARTEIRA MULTI-CLIENTE */}
-        <TabsContent value="carteira">
-          <div className="panel p-5 space-y-4">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <div>
-                <h3 className="text-sm font-bold">Carteira de Clientes do BPO</h3>
-                <p className="text-xs text-muted-foreground">Monitore o saldo e as conciliações de cada produtor</p>
+        {/* ABA 3: CARTEIRA CONSOLIDADA (EXCLUSIVA PARA SUPER ADMIN) */}
+        {isMaster && (
+          <TabsContent value="carteira">
+            <div className="panel p-5 space-y-4">
+              <div className="flex items-center justify-between border-b border-border pb-3">
+                <div>
+                  <h3 className="text-sm font-bold">Visão Consolidada da Carteira (Super Admin)</h3>
+                  <p className="text-xs text-muted-foreground">
+                    Saldo Total de Todos os Clientes:{" "}
+                    <strong className="text-emerald-500 num">{brl(consolidadoCarteira)}</strong>
+                  </p>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Cliente</TableHead>
+                      <TableHead>Documento</TableHead>
+                      <TableHead>Nicho</TableHead>
+                      <TableHead className="text-right">Saldo</TableHead>
+                      <TableHead className="text-right">Pendências</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Ação</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {myClients.map((c) => (
+                      <TableRow key={c.id} className={c.id === client.id ? "bg-secondary/40 font-medium" : ""}>
+                        <TableCell className="font-medium">
+                          {c.name}
+                          {c.id === client.id && (
+                            <Badge variant="outline" className="ml-2 border-primary text-primary text-[9px]">
+                              Operando
+                            </Badge>
+                          )}
+                        </TableCell>
+                        <TableCell className="num text-xs text-muted-foreground">{c.doc || "—"}</TableCell>
+                        <TableCell>
+                          <Badge variant="secondary" className="text-xs">
+                            {segments[c.segment]?.label}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="num text-right font-bold">{brl(c.balance || 0)}</TableCell>
+                        <TableCell className="num text-right">{c.pendingRecon || 0} itens</TableCell>
+                        <TableCell>
+                          <Badge variant="outline" className={healthStyle[c.health]}>
+                            {healthLabel[c.health]}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button
+                            size="sm"
+                            variant={c.id === client.id ? "secondary" : "outline"}
+                            onClick={() => setClientId(c.id)}
+                          >
+                            {c.id === client.id ? "Ativo" : "Selecionar"}
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               </div>
             </div>
-
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Cliente / Produtor</TableHead>
-                    <TableHead>Documento</TableHead>
-                    <TableHead>Nicho</TableHead>
-                    <TableHead className="text-right">Saldo Consolidado</TableHead>
-                    <TableHead className="text-right">Pendências</TableHead>
-                    <TableHead>Status Operacional</TableHead>
-                    <TableHead className="text-right">Ação</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {myClients.map((c) => (
-                    <TableRow key={c.id} className={c.id === client.id ? "bg-secondary/40 font-medium" : ""}>
-                      <TableCell className="font-medium">
-                        {c.name}
-                        {c.id === client.id && (
-                          <Badge variant="outline" className="ml-2 border-primary text-primary text-[9px]">
-                            Ativo
-                          </Badge>
-                        )}
-                      </TableCell>
-                      <TableCell className="num text-xs text-muted-foreground">{c.doc || "—"}</TableCell>
-                      <TableCell>
-                        <Badge variant="secondary" className="text-xs">
-                          {segments[c.segment]?.label}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="num text-right font-bold">{brl(c.balance || 0)}</TableCell>
-                      <TableCell className="num text-right">{c.pendingRecon || 0} itens</TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className={healthStyle[c.health]}>
-                          {healthLabel[c.health]}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Button
-                          size="sm"
-                          variant={c.id === client.id ? "secondary" : "outline"}
-                          onClick={() => setClientId(c.id)}
-                        >
-                          {c.id === client.id ? "Operando" : "Selecionar"}
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          </div>
-        </TabsContent>
+          </TabsContent>
+        )}
       </Tabs>
     </AppShell>
   );
