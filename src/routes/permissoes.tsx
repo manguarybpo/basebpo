@@ -23,13 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -47,7 +41,7 @@ import { roleLabel, type Role } from "@/lib/roles";
 export const Route = createFileRoute("/permissoes")({
   head: () => ({
     meta: [
-      { title: "Administração & Permissões — BPO Flow" },
+      { title: "Gestão de Usuários & Acessos — BPO Flow" },
       {
         name: "description",
         content: "Painel mestre para aprovação de contas, papéis e liberação de clientes.",
@@ -72,9 +66,14 @@ export function PermissoesPage() {
     fetchUsersWithRoles().then((u) => {
       if (u.length > 0) setUsersList(u);
       else {
-        // Mock inicial para demonstração
         setUsersList([
-          { id: "u1", name: "Iago Carvalho Pereira", email: "iago.carvalho1@mail.uft.edu.br", role: "admin", status: "ativo" },
+          {
+            id: "u1",
+            name: "Iago Carvalho Pereira",
+            email: "iago.carvalho1@mail.uft.edu.br",
+            role: "admin",
+            status: "ativo",
+          },
           { id: "u2", name: "Iago Manguary", email: "imanguary@gmail.com", role: "admin", status: "ativo" },
           { id: "u3", name: "Iago Pessoal", email: "manguarypessoal@gmail.com", role: "admin", status: "ativo" },
           { id: "u4", name: "Marina Souza", email: "marina@bpoflow.com.br", role: "bpo", status: "ativo" },
@@ -96,7 +95,9 @@ export function PermissoesPage() {
             Apenas os e-mails mestres cadastrados têm permissão para aprovar contas e alterar papéis de usuários.
           </p>
           <Link to="/">
-            <Button size="sm" className="mt-2">Voltar ao Painel Principal</Button>
+            <Button size="sm" className="mt-2">
+              Voltar ao Painel Principal
+            </Button>
           </Link>
         </div>
       </AppShell>
@@ -104,9 +105,7 @@ export function PermissoesPage() {
   }
 
   const handleUpdateRole = (userId: string, role: Role) => {
-    setUsersList((prev) =>
-      prev.map((u) => (u.id === userId ? { ...u, role } : u))
-    );
+    setUsersList((prev) => prev.map((u) => (u.id === userId ? { ...u, role } : u)));
     toast.success(`Papel alterado para "${roleLabel[role]}" com sucesso!`);
   };
 
@@ -119,7 +118,7 @@ export function PermissoesPage() {
           return { ...u, status: nextStatus };
         }
         return u;
-      })
+      }),
     );
   };
 
@@ -143,9 +142,7 @@ export function PermissoesPage() {
   };
 
   const filteredUsers = usersList.filter(
-    (u) =>
-      u.name.toLowerCase().includes(search.toLowerCase()) ||
-      u.email.toLowerCase().includes(search.toLowerCase())
+    (u) => u.name.toLowerCase().includes(search.toLowerCase()) || u.email.toLowerCase().includes(search.toLowerCase()),
   );
 
   return (
@@ -162,9 +159,7 @@ export function PermissoesPage() {
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle>Liberar Novo Usuário</DialogTitle>
-              <DialogDescription>
-                Cadastre as credenciais autorizadas para acessar a plataforma.
-              </DialogDescription>
+              <DialogDescription>Cadastre as credenciais autorizadas para acessar a plataforma.</DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-2">
               <div className="space-y-1.5">
@@ -173,12 +168,18 @@ export function PermissoesPage() {
               </div>
               <div className="space-y-1.5">
                 <Label>E-mail de Acesso *</Label>
-                <Input value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="operador@bpoflow.com.br" />
+                <Input
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  placeholder="operador@bpoflow.com.br"
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>Papel no Sistema</Label>
                 <Select value={newRole} onValueChange={(v) => setNewRole(v as Role)}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="admin">Administrador (Acesso Total)</SelectItem>
                     <SelectItem value="bpo">Operador BPO (Carteira de Clientes)</SelectItem>
@@ -188,7 +189,9 @@ export function PermissoesPage() {
               </div>
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setModalOpen(false)}>Cancelar</Button>
+              <Button variant="outline" onClick={() => setModalOpen(false)}>
+                Cancelar
+              </Button>
               <Button onClick={handleCreateUser}>Salvar e Liberar</Button>
             </DialogFooter>
           </DialogContent>
@@ -242,12 +245,10 @@ export function PermissoesPage() {
                       <td className="px-4 py-3 font-medium flex items-center gap-2">
                         <span>{u.name}</span>
                         {isUserMaster && (
-                          <Badge variant="outline" className="text-[9px] border-amber-500/40 text-amber-500 bg-amber-500/10">
-                            Mestre
-                          </Badge>
-                        )}
-                      </td>
-                      <td className="num0">
+                          <Badge
+                            variant="outline"
+                            className="text-[9px] border-amber-500/40 text-amber-500 bg-amber-500/10"
+                          >
                             Mestre
                           </Badge>
                         )}
@@ -276,8 +277,8 @@ export function PermissoesPage() {
                             u.status === "ativo"
                               ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/30"
                               : u.status === "pendente"
-                              ? "bg-amber-500/10 text-amber-600 border-amber-500/30"
-                              : "bg-destructive/10 text-destructive border-destructive/30"
+                                ? "bg-amber-500/10 text-amber-600 border-amber-500/30"
+                                : "bg-destructive/10 text-destructive border-destructive/30"
                           }`}
                         >
                           {u.status === "ativo" ? "Ativo" : u.status === "pendente" ? "Pendente" : "Bloqueado"}
