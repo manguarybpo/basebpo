@@ -52,9 +52,7 @@ export function saveStoredLocalClient(client: Client) {
     const current = getStoredLocalClients().filter((c) => c.id !== client.id);
     const updated = [client, ...current];
     window.localStorage.setItem(LOCAL_CLIENTS_KEY, JSON.stringify(updated));
-  } catch {
-    // Ignora erro de cota de storage
-  }
+  } catch {}
 }
 
 export async function fetchClients(): Promise<Client[]> {
@@ -69,7 +67,6 @@ export async function fetchClients(): Promise<Client[]> {
     const remoteClients = data.map((r) => toClient(r as ClientRow));
     const mergedMap = new Map<string, Client>();
 
-    // Mescla garantindo que clientes criados nunca sumam
     mockClients.forEach((c) => mergedMap.set(c.id, c));
     localList.forEach((c) => mergedMap.set(c.id, c));
     remoteClients.forEach((c) => mergedMap.set(c.id, c));
@@ -104,7 +101,6 @@ export async function createClient(input: NewClient): Promise<Client> {
     health: "ok",
   };
 
-  // Salva imediatamente no armazenamento permanente
   saveStoredLocalClient(newClientObj);
 
   try {
@@ -142,11 +138,28 @@ export async function createClient(input: NewClient): Promise<Client> {
       }
       return toClient(data as ClientRow);
     }
-  } catch {
-    // Retorna o objeto salvo localmente caso o Supabase esteja temporariamente inacessível
-  }
+  } catch {}
 
   return newClientObj;
+}
+
+// FUNÇÃO DE EXCLUSÃO DE CLIENTE
+export async function deleteClient(id: string): Promise<void> {
+  // 1. Remove do cache local persistente
+  if (typeof window !== "undefined") {
+    try {
+      const current = getStoredLocalClients().filter((c) => c.id !== id);
+      window.localStorage.setItem(LOCAL_CLIENTS_KEY, JSON.stringify(current));
+    } catch {}
+  }
+
+  // 2. Remove ou desativa no Supabase
+  try {
+    const { error } = await supabase.from("clients").delete().eq("id", id);
+    if (error) {
+      await supabase.from("clients").update({ active: false }).eq("id", id);
+    }
+  } catch {}
 }
 
 export function slugify(value: string) {
