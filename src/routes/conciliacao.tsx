@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   ArrowDownLeft,
@@ -55,6 +55,7 @@ export function ConciliacaoPage() {
   const [search, setSearch] = useState("");
   const [pasteText, setPasteText] = useState("");
   const [importOpen, setImportOpen] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Formulário in-line de criação rápida
   const [quickCategory, setQuickCategory] = useState("Utilidades");
@@ -96,7 +97,7 @@ export function ConciliacaoPage() {
     toast.success(`${count} lançamentos foram conciliados automaticamente!`);
   };
 
-  // PARSER DE ARQUIVOS (OFX, CSV E TXT)
+  // PARSER UNIVERSAL INTELIGENTE (OFX, CSV COM MÚLTIPLAS COLUNAS E TXT)
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -107,7 +108,7 @@ export function ConciliacaoPage() {
       if (!content) return;
 
       const isOfx = file.name.toLowerCase().endsWith(".ofx") || content.includes("<OFX>");
-      const parsedItems = isOfx ? parseOfxContent(content) : parseCsvContent(content);
+      const parsedItems = isOfx ? parseOfxContent(content) : parseSmartCsvContent(content);
 
       if (parsedItems.length === 0) {
         toast.error("Nenhuma transação válida encontrada no arquivo.");
@@ -115,9 +116,10 @@ export function ConciliacaoPage() {
       }
 
       setBankLines((prev) => [...parsedItems, ...prev]);
-      toast.success(`${parsedItems.length} transações importadas do arquivo "${file.name}"!`);
+      toast.success(`${parsedItems.length} transações importadas de "${file.name}"!`);
       setImportOpen(false);
       setSelectedId(parsedItems[0]?.id || null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
     };
 
     reader.readAsText(file, "ISO-8859-1");
@@ -151,32 +153,64 @@ export function ConciliacaoPage() {
     });
   };
 
-  const parseCsvContent = (text: string) => {
+  const parseSmartCsvContent = (text: string) => {
     const lines = text
       .split("\n")
       .map((l) => l.trim())
       .filter(Boolean);
-    const startIndex = lines[0]?.toLowerCase().includes("data") || lines[0]?.toLowerCase().includes("valor") ? 1 : 0;
+    if (lines.length === 0) return [];
 
-    return lines.slice(startIndex).map((line, idx) => {
-      const parts = line.includes(";") ? line.split(";") : line.split(",");
-      const dateRaw = parts[0]?.trim() || "";
-      const desc = parts?.trim() || "Lançamento de Extrato";
-      const valStr = (parts || parts || parts[0] || "0").replace("R$", "").replace(/\./g, "").replace(",", ".").trim();
+    const firstLine = lines[0] || "";
+    const delim = firstLine.includes(";") ? ";" : firstLine.includes("\t") ? "\t" : ",";
+    const headers = firstLine.split(delim).map((h) => h.toLowerCase().trim());
 
-      const formattedDate = dateRaw.includes("/")
-        ? dateRaw.split("/").reverse().join("-")
-        : dateRaw || new Date().toISOString().slice(0, 10);
+    // Localiza os índices corretos das colunas dinamicamente
+    let dateIdx = headers.findIndex((h) => h.includes("data") || h.includes("date") || h.includes("dtposted"));
+    let descIdx = headers.findIndex((h) => h.includes("descri") || h.includes("memo") || h.includes("hist"));
+    let valIdx = headers.findIndex((h) => h.includes("valor") || h.includes("amount") || h.includes("trnamt"));
+    let bankIdx = headers.findIndex((h) => h.includes("banco") || h.includes("institui"));
 
-      return {
-        id: `csv-${Date.now()}-${idx}`,
-        clientId: client.id,
-        date: formattedDate,
-        description: desc,
-        amount: Number(valStr) || 0,
-        kind: "manual" as const,
-      };
-    });
+    const hasHeader = dateIdx !== -1 || descIdx !== -1 || valIdx !== -1;
+    if (!hasHeader) {
+      dateIdx = 0;
+      descIdx = 1;
+      valIdx = 2;
+    }
+
+    const dataLines = hasHeader ? lines.slice(1) : lines;
+
+    return dataLines
+      .map((line, idx) => {
+        const parts = line.split(delim);
+        const rawDate = parts[dateIdx !== -1 ? dateIdx : 0]?.trim() || "";
+        let desc = parts[descIdx !== -1 ? descIdx : 1]?.trim() || "Lançamento de Extrato";
+        const bankName = bankIdx !== -1 ? parts[bankIdx]?.trim() : "";
+
+        if (bankName && !desc.toLowerCase().includes(bankName.toLowerCase())) {
+          desc = `${bankName} - ${desc}`;
+        }
+
+        const rawVal = parts[valIdx !== -1 ? valIdx : parts.length - 1]?.trim() || "0";
+        const cleanVal = rawVal.replace("R$", "").replace(/\s/g, "").replace(/\./g, "").replace(",", ".");
+
+        const amount = Number(cleanVal) || 0;
+
+        let formattedDate = rawDate;
+        if (rawDate.includes("/")) {
+          const [d, m, y] = rawDate.split("/");
+          formattedDate = `${y}-${m}-${d}`;
+        }
+
+        return {
+          id: `csv-${Date.now()}-${idx}`,
+          clientId: client.id,
+          date: formattedDate || new Date().toISOString().slice(0, 10),
+          description: desc.replace(/^"|"$/g, ""),
+          amount,
+          kind: "manual" as const,
+        };
+      })
+      .filter((item) => item.amount !== 0 || item.description !== "Lançamento de Extrato");
   };
 
   const downloadTemplateCsv = () => {
@@ -221,20 +255,20 @@ export function ConciliacaoPage() {
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-4 py-3">
-                {/* Upload de Arquivo */}
-                <div className="rounded-lg border-2 border-dashed border-border p-6 text-center hover:bg-secondary/40 transition-colors">
-                  <FileCode2 className="mx-auto size-8 text-primary mb-2" />
-                  <Label
-                    htmlFor="extrato-file"
-                    className="cursor-pointer font-medium text-sm text-primary hover:underline"
-                  >
-                    Clique aqui para selecionar arquivo (.OFX, .CSV, .TXT)
-                  </Label>
+                {/* Upload de Arquivo com Área de Clique Total */}
+                <div
+                  onClick={() => fileInputRef.current?.click()}
+                  className="cursor-pointer rounded-lg border-2 border-dashed border-primary/40 bg-primary/5 p-6 text-center hover:bg-primary/10 transition-colors"
+                >
+                  <FileCode2 className="mx-auto size-9 text-primary mb-2" />
+                  <p className="font-semibold text-sm text-primary">
+                    Clique aqui para selecionar o arquivo (.OFX, .CSV, .TXT)
+                  </p>
                   <p className="text-xs text-muted-foreground mt-1">
-                    Aceita arquivos bancários de qualquer instituição (Inter, Nubank, Mercado Pago, BB, Sicredi)
+                    Compatível com Banco Inter, Nubank, Mercado Pago, BB, Sicredi e Planilhas
                   </p>
                   <input
-                    id="extrato-file"
+                    ref={fileInputRef}
                     type="file"
                     accept=".ofx,.csv,.txt"
                     className="hidden"
@@ -259,14 +293,15 @@ export function ConciliacaoPage() {
                 </Button>
                 <Button
                   onClick={() => {
-                    const parsed = parseCsvContent(pasteText);
+                    const parsed = parseSmartCsvContent(pasteText);
                     if (parsed.length) {
                       setBankLines((prev) => [...parsed, ...prev]);
-                      toast.success(`${parsed.length} linhas coladas com sucesso!`);
+                      toast.success(`${parsed.length} linhas importadas com sucesso!`);
                       setImportOpen(false);
                       setPasteText("");
+                      setSelectedId(parsed[0]?.id || null);
                     } else {
-                      toast.error("Cole ao menos uma linha válida.");
+                      toast.error("Cole ao menos uma linha válida com data e valor.");
                     }
                   }}
                 >
