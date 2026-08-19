@@ -143,9 +143,7 @@ export async function createClient(input: NewClient): Promise<Client> {
   return newClientObj;
 }
 
-// FUNÇÃO DE EXCLUSÃO DE CLIENTE
 export async function deleteClient(id: string): Promise<void> {
-  // 1. Remove do cache local persistente
   if (typeof window !== "undefined") {
     try {
       const current = getStoredLocalClients().filter((c) => c.id !== id);
@@ -153,7 +151,6 @@ export async function deleteClient(id: string): Promise<void> {
     } catch {}
   }
 
-  // 2. Remove ou desativa no Supabase
   try {
     const { error } = await supabase.from("clients").delete().eq("id", id);
     if (error) {
@@ -172,9 +169,15 @@ export function slugify(value: string) {
     .slice(0, 40);
 }
 
-/* ---------- Acesso e Permissões ---------- */
+/* ---------- Acesso e Usuários ---------- */
 
-export type AccessUser = { id: string; name: string; email: string; role: string };
+export type AccessUser = {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  status?: "ativo" | "pendente" | "bloqueado";
+};
 
 export async function fetchUsersWithRoles(): Promise<AccessUser[]> {
   try {
@@ -188,6 +191,7 @@ export async function fetchUsersWithRoles(): Promise<AccessUser[]> {
       name: p.full_name || p.email || "Usuário",
       email: p.email ?? "",
       role: roleById.get(p.id) ?? "bpo",
+      status: "ativo",
     }));
   } catch {
     return [];
