@@ -6,6 +6,7 @@ export type ModuleId =
   | "lancamentos"
   | "conciliacao"
   | "safras"
+  | "imoveis"
   | "contratos"
   | "notas-fiscais"
   | "boletos"
@@ -28,6 +29,7 @@ export const moduleByPath: Record<string, ModuleId> = {
   "/lancamentos": "lancamentos",
   "/conciliacao": "conciliacao",
   "/safras": "safras",
+  "/imoveis": "imoveis",
   "/contratos": "contratos",
   "/notas-fiscais": "notas-fiscais",
   "/boletos": "boletos",
@@ -51,6 +53,7 @@ export const allModules: ModuleId[] = [
   "lancamentos",
   "conciliacao",
   "safras",
+  "imoveis",
   "contratos",
   "notas-fiscais",
   "boletos",
@@ -74,6 +77,7 @@ export const moduleLabel: Record<ModuleId, string> = {
   lancamentos: "Lançamentos",
   conciliacao: "Conciliação",
   safras: "Safras & Glebas",
+  imoveis: "Gestão de Imóveis & Bens",
   contratos: "Contratos",
   "notas-fiscais": "Notas fiscais",
   boletos: "Boletos",
@@ -95,20 +99,7 @@ export const pathByModule: Record<ModuleId, string> = Object.fromEntries(
   Object.entries(moduleByPath).map(([path, mod]) => [mod, path]),
 ) as Record<ModuleId, string>;
 
-export const moduleGroups: { label: string; modules: ModuleId[] }[] = [
-  {
-    label: "Operacional",
-    modules: ["cockpit", "painel", "lancamentos", "conciliacao", "safras", "agenda", "calendario", "portal"],
-  },
-  { label: "Documentos & Obrigações", modules: ["contratos", "notas-fiscais", "boletos", "documentos", "obrigacoes"] },
-  { label: "Análise", modules: ["fluxo", "dre"] },
-  { label: "Cadastros", modules: ["clientes", "fornecedores", "categorias", "centros"] },
-  { label: "Administração", modules: ["permissoes"] },
-];
-
-export type PermissionMatrix = Record<Role, ModuleId[]>;
-
-export const defaultRolePermissions: PermissionMatrix = {
+export const defaultRolePermissions: Record<Role, ModuleId[]> = {
   admin: allModules,
   bpo: [
     "cockpit",
@@ -116,6 +107,7 @@ export const defaultRolePermissions: PermissionMatrix = {
     "lancamentos",
     "conciliacao",
     "safras",
+    "imoveis",
     "clientes",
     "contratos",
     "notas-fiscais",
@@ -134,6 +126,7 @@ export const defaultRolePermissions: PermissionMatrix = {
   cliente: [
     "cockpit",
     "portal",
+    "imoveis",
     "agenda",
     "lancamentos",
     "calendario",
@@ -146,7 +139,6 @@ export const defaultRolePermissions: PermissionMatrix = {
   ],
 };
 
-/** Sempre garantido para o admin, para não haver bloqueio total da conta. */
 export const lockedForAdmin: ModuleId[] = ["cockpit", "permissoes"];
 
 export const roleLabel: Record<Role, string> = {
@@ -161,7 +153,6 @@ export type UserProfile = {
   initials: string;
   email: string;
   role: Role;
-  /** null = acesso a todos os clientes da carteira */
   clientIds: string[] | null;
 };
 
@@ -180,35 +171,6 @@ export const users: UserProfile[] = [
     initials: "MS",
     email: "marina@bpoflow.com.br",
     role: "bpo",
-    clientIds: ["faz-santa-rita", "prod-jm-oliveira", "mercantil-boa-praca", "ana-farias-design"],
-  },
-  {
-    id: "u-cliente",
-    name: "João M. Oliveira (PF rural)",
-    initials: "JO",
-    email: "joao@fazendasrita.com.br",
-    role: "cliente",
-    clientIds: ["prod-jm-oliveira"],
-  },
-  {
-    id: "u-cliente-pj",
-    name: "Mercantil Boa Praça (PJ)",
-    initials: "MB",
-    email: "financeiro@boapraca.com.br",
-    role: "cliente",
-    clientIds: ["mercantil-boa-praca"],
-  },
-  {
-    id: "u-cliente-mei",
-    name: "Ana B. Farias (PF)",
-    initials: "AF",
-    email: "ana@anafarias.design",
-    role: "cliente",
-    clientIds: ["ana-farias-design"],
+    clientIds: null,
   },
 ];
-
-export function canAccess(matrix: PermissionMatrix, role: Role, moduleId: ModuleId) {
-  if (role === "admin" && lockedForAdmin.includes(moduleId)) return true;
-  return matrix[role].includes(moduleId);
-}
