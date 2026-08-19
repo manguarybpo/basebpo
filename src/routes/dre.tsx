@@ -1,120 +1,170 @@
+import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Fragment, useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, FileSpreadsheet, Sprout } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { useActiveClient } from "@/context/client-context";
-import { commodities, dre, totalHectares } from "@/lib/mock-data";
-import { brl, dateBR, num } from "@/lib/format";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { entries } from "@/lib/mock-data";
+import { brl, dateBR } from "@/lib/format";
 
 export const Route = createFileRoute("/dre")({
-  head: () => ({
-    meta: [
-      { title: "DRE gerencial com drill-down — AgroBPO Flow" },
-      {
-        name: "description",
-        content:
-          "DRE interativa: clique na linha para ver as transações de origem e alterne entre Reais e sacas por hectare.",
-      },
-      { property: "og:title", content: "DRE gerencial com drill-down — AgroBPO Flow" },
-      {
-        property: "og:description",
-        content: "Resultado gerencial do produtor rural em R$ ou sc/ha.",
-      },
-    ],
-  }),
-  component: Dre,
+  component: DrePage,
 });
 
-function Dre() {
+export function DrePage() {
   const { client } = useActiveClient();
-  const [metric, setMetric] = useState<"brl" | "scha">("brl");
-  const [open, setOpen] = useState<string[]>(["d5"]);
-  const ha = totalHectares(client.id) || 1;
-  const soja = commodities.find((c) => c.id === "soja")!.price;
+  const [unitMode, setUnitMode] = useState<"brl" | "saca">("brl");
+  const [expandedRow, setExpandedRow] = useState<string | null>("Insumos");
 
-  const fmt = (v: number) =>
-    metric === "brl" ? brl(v) : `${num(v / soja / ha, 2)} sc/ha`;
+  const clientEntries = entries.filter((e) => e.clientId === client.id);
+  const sacaPrice = 132.4; // Cotação soja
+  const totalHectares = 1200; // Área exemplo
 
-  const toggle = (id: string) =>
-    setOpen((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]));
+  const formatValue = (v: number) => {
+    if (unitMode === "saca") {
+      const sacas = v / sacaPrice;
+      const perHa = sacas / totalHectares;
+      return `${perHa.toFixed(1)} sc/ha`;
+    }
+    return brl(v);
+  };
+
+  const receitaBruta = clientEntries.filter((e) => e.type === "receber").reduce((s, e) => s + e.amount, 0);
+  const insumos = clientEntries.filter((e) => e.category === "Insumos").reduce((s, e) => s + e.amount, 0);
+  const combustivel = clientEntries.filter((e) => e.category === "Combustível").reduce((s, e) => s + e.amount, 0);
+  const arrendamento = clientEntries.filter((e) => e.category === "Arrendamento").reduce((s, e) => s + e.amount, 0);
+  const utilidades = clientEntries.filter((e) => e.category === "Utilidades").reduce((s, e) => s + e.amount, 0);
+
+  const custosDiretos = insumos + combustivel + arrendamento;
+  const lucroBruto = receitaBruta - custosDiretos;
+  const resultadoLiquido = lucroBruto - utilidades;
+  const margem = receitaBruta ? Math.round((resultadoLiquido / receitaBruta) * 100) : 0;
+
+  const dreLines = [
+    {
+      id: "rec",
+      label: "(=) RECEITA BRUTA OPERACIONAL",
+      amount: receitaBruta,
+      isHeader: true,
+      category: "Venda de grãos",
+    },
+    { id: "ins", label: "(-) Insumos e Defensivos", amount: -insumos, indent: true, category: "Insumos" },
+    {
+      id: "comb",
+      label: "(-) Combustíveis e Lubrificantes",
+      amount: -combustivel,
+      indent: true,
+      category: "Combustível",
+    },
+    { id: "arr", label: "(-) Arrendamentos Agrícolas", amount: -arrendamento, indent: true, category: "Arrendamento" },
+    { id: "lb", label: "(=) LUCRO BRUTO OPERACIONAL", amount: lucroBruto, isHeader: true },
+    {
+      id: "util",
+      label: "(-) Despesas Administrativas e Utilidades",
+      amount: -utilidades,
+      indent: true,
+      category: "Utilidades",
+    },
+    { id: "res", label: "(=) RESULTADO LÍQUIDO DO EXERCÍCIO", amount: resultadoLiquido, isTotal: true },
+  ];
 
   return (
     <AppShell
-      title="DRE gerencial"
-      subtitle={`Resultado do exercício com drill-down · ${num(ha, 0)} ha · soja a ${brl(soja)}/sc`}
+      title="DRE Gerencial Analítico"
+      subtitle={`Demonstração de resultado por competência e safra · ${client.name}`}
       actions={
-        <Tabs value={metric} onValueChange={(v) => setMetric(v as "brl" | "scha")}>
-          <TabsList>
-            <TabsTrigger value="brl">Reais (R$)</TabsTrigger>
-            <TabsTrigger value="scha">Sacas por hectare</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => setUnitMode((m) => (m === "brl" ? "saca" : "brl"))}>
+            <Sprout className="size-4" /> Exibição: {unitMode === "brl" ? "Reais (R$)" : "Sacas/ha (sc/ha)"}
+          </Button>
+          <Button variant="outline">
+            <Download className="size-4" /> Exportar PDF
+          </Button>
+        </div>
       }
     >
-      <div className="panel overflow-hidden">
-        <table className="w-full text-sm">
-          <thead className="border-b border-border text-xs text-muted-foreground">
-            <tr>
-              <th className="px-5 py-3 text-left font-medium">Conta gerencial</th>
-              <th className="px-5 py-3 text-right font-medium">
-                {metric === "brl" ? "Valor (R$)" : "Equivalente (sc/ha)"}
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {dre.map((line) => {
-              const expandable = Boolean(line.children?.length);
-              const isOpen = open.includes(line.id);
-              return (
-                <Fragment key={line.id}>
-                  <tr
-                    onClick={() => expandable && toggle(line.id)}
-                    className={`${expandable ? "cursor-pointer hover:bg-secondary/50" : ""} ${line.level === 0 ? "bg-surface-2/60 font-semibold" : ""}`}
-                  >
-                    <td className={`px-5 py-3 ${line.level === 1 ? "pl-10" : ""}`}>
-                      <span className="flex items-center gap-2">
-                        {expandable ? (
-                          isOpen ? (
-                            <ChevronDown className="size-4 text-muted-foreground" />
+      <div className="panel p-5 space-y-6">
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
+          <div>
+            <p className="text-xs text-muted-foreground uppercase tracking-wider">Margem Líquida</p>
+            <p className="text-2xl font-bold text-primary">{margem}% de Margem Operacional</p>
+          </div>
+          <Badge variant="outline" className="border-primary/40 text-primary">
+            Cotação Base Soja: {brl(sacaPrice)} / saca
+          </Badge>
+        </header>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="border-b border-border text-left text-xs text-muted-foreground">
+              <tr>
+                <th className="px-4 py-3">Estrutura de Contas</th>
+                <th className="px-4 py-3 text-right">Valor ({unitMode === "brl" ? "R$" : "sc/ha"})</th>
+                <th className="px-4 py-3 text-right">% Receita</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60">
+              {dreLines.map((row) => {
+                const isExpanded = expandedRow === row.category;
+                const pct = receitaBruta ? Math.round((Math.abs(row.amount) / receitaBruta) * 100) : 0;
+                const items = row.category ? clientEntries.filter((e) => e.category === row.category) : [];
+
+                return (
+                  <div key={row.id} className="contents">
+                    <tr
+                      onClick={() => row.category && setExpandedRow(isExpanded ? null : row.category)}
+                      className={`transition-colors hover:bg-secondary/40 ${
+                        row.isTotal ? "bg-primary/10 font-bold" : row.isHeader ? "bg-secondary/50 font-semibold" : ""
+                      } ${row.category ? "cursor-pointer" : ""}`}
+                    >
+                      <td
+                        className={`px-4 py-3 flex items-center gap-2 ${row.indent ? "pl-8 text-muted-foreground" : ""}`}
+                      >
+                        {row.category ? (
+                          isExpanded ? (
+                            <ChevronDown className="size-4 text-primary" />
                           ) : (
-                            <ChevronRight className="size-4 text-muted-foreground" />
+                            <ChevronRight className="size-4" />
                           )
                         ) : null}
-                        {line.label}
-                      </span>
-                    </td>
-                    <td
-                      className={`num px-5 py-3 text-right ${line.value < 0 ? "text-destructive" : line.kind === "receita" || line.id === "d12" ? "text-success" : ""}`}
-                    >
-                      {fmt(line.value)}
-                    </td>
-                  </tr>
-                  {expandable && isOpen
-                    ? line.children!.map((c, i) => (
-                        <tr key={`${line.id}-${i}`} className="bg-background/40 text-xs">
-                          <td className="py-2 pr-5 pl-16">
-                            <span className="text-foreground">{c.desc}</span>
-                            <span className="ml-2 text-muted-foreground">
-                              {dateBR(c.date)} · {c.costCenter}
-                            </span>
-                          </td>
-                          <td className="num px-5 py-2 text-right text-muted-foreground">
-                            {fmt(c.value)}
-                          </td>
-                        </tr>
-                      ))
-                    : null}
-                </Fragment>
-              );
-            })}
-          </tbody>
-        </table>
+                        {row.label}
+                      </td>
+                      <td className={`num px-4 py-3 text-right ${row.amount > 0 ? "text-success" : ""}`}>
+                        {formatValue(row.amount)}
+                      </td>
+                      <td className="num px-4 py-3 text-right text-xs text-muted-foreground">{pct}%</td>
+                    </tr>
+
+                    {/* DRILL-DOWN ANALÍTICO DE LANÇAMENTOS */}
+                    {isExpanded && items.length > 0 && (
+                      <tr>
+                        <td colSpan={3} className="bg-secondary/20 p-4 pl-12">
+                          <div className="rounded border border-border bg-background p-3 space-y-2">
+                            <p className="text-xs font-semibold text-muted-foreground uppercase">
+                              Lançamentos Analíticos em "{row.category}"
+                            </p>
+                            <div className="divide-y divide-border text-xs">
+                              {items.map((it) => (
+                                <div key={it.id} className="flex justify-between py-1.5">
+                                  <span>
+                                    {it.description} ({it.counterparty})
+                                  </span>
+                                  <span className="num font-semibold">{brl(it.amount)}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </div>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
-      <p className="mt-3 text-xs text-muted-foreground">
-        Clique nas linhas analíticas para abrir as transações de origem. A conversão em sc/ha usa a
-        cotação da soja do dia e a área total do cliente ativo.
-      </p>
     </AppShell>
   );
 }
