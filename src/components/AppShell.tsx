@@ -1,114 +1,50 @@
+import { useState, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
-  LayoutDashboard,
   ArrowLeftRight,
-  Landmark,
-  Sprout,
-  LineChart,
-  FileBarChart,
-  Leaf,
-  Bell,
-  Users,
-  Truck,
-  Tags,
-  Boxes,
-  Lock,
-  FileSignature,
-  ReceiptText,
   Barcode,
-  KanbanSquare,
-  CalendarDays,
-  ShieldCheck,
-  GaugeCircle,
-  ClipboardList,
-  Layers,
-  Repeat,
-  SlidersHorizontal,
-  Sun,
-  Moon,
-  Sparkles,
+  Calendar,
+  CheckSquare,
+  ChevronDown,
+  ChevronRight,
+  FileCheck2,
+  FileSpreadsheet,
+  FileText,
+  Landmark,
+  LayoutDashboard,
+  Leaf,
   LogOut,
+  ReceiptText,
+  Shield,
+  ShieldCheck,
+  Sliders,
+  Sparkles,
+  Sprout,
+  Tags,
+  TrendingUp,
+  UserCheck,
+  Users,
 } from "lucide-react";
-import type { ReactNode } from "react";
-import { useActiveClient } from "@/context/client-context";
-import { commodities } from "@/lib/mock-data";
-import { num } from "@/lib/format";
-import { segmentList, type SegmentId } from "@/lib/segments";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Badge } from "@/components/ui/badge";
-import { useSession } from "@/context/session-context";
-import { moduleByPath, roleLabel, type ModuleId } from "@/lib/roles";
-import { ClientPicker } from "@/components/ClientPicker";
-import { useTheme } from "@/context/theme-context";
 import { useAuth } from "@/context/auth-context";
-import { useEffect } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { useActiveClient } from "@/context/client-context";
+import { ClientPicker } from "@/components/ClientPicker";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 
 type NavItem = {
-  to: string;
+  path: string;
   label: string;
-  icon: typeof LayoutDashboard;
-  module: ModuleId;
-  /** quando definido, o item só aparece para clientes destes nichos */
-  segments?: SegmentId[];
+  icon: React.ElementType;
+  adminOnly?: boolean;
+  agroOnly?: boolean;
 };
 
-const navGroups: { label: string; items: NavItem[] }[] = [
-  {
-    label: "Operacional",
-    items: [
-      { to: "/", label: "Painel principal", icon: LayoutDashboard, module: "cockpit" },
-      { to: "/painel", label: "Painel do operador", icon: GaugeCircle, module: "painel" },
-      { to: "/lancamentos", label: "Lançamentos", icon: ArrowLeftRight, module: "lancamentos" },
-      { to: "/conciliacao", label: "Conciliação", icon: Landmark, module: "conciliacao" },
-      { to: "/safras", label: "Safras & Glebas", icon: Sprout, module: "safras", segments: ["agro"] },
-      { to: "/agenda", label: "Agenda do operador", icon: KanbanSquare, module: "agenda" },
-      { to: "/calendario", label: "Agenda financeira", icon: CalendarDays, module: "calendario" },
-      { to: "/portal", label: "Portal do cliente", icon: ShieldCheck, module: "portal" },
-    ],
-  },
-  {
-    label: "Documentos & Obrigações",
-    items: [
-      { to: "/contratos", label: "Contratos", icon: FileSignature, module: "contratos" },
-      { to: "/notas-fiscais", label: "Notas fiscais", icon: ReceiptText, module: "notas-fiscais" },
-      { to: "/boletos", label: "Boletos", icon: Barcode, module: "boletos" },
-      { to: "/documentos", label: "IA de documentos", icon: Sparkles, module: "documentos" },
-      { to: "/obrigacoes", label: "Obrigações financeiras", icon: ClipboardList, module: "obrigacoes" },
-    ],
-  },
-  {
-    label: "Análise",
-    items: [
-      { to: "/fluxo-de-caixa", label: "Fluxo de Caixa", icon: LineChart, module: "fluxo" },
-      { to: "/dre", label: "DRE Gerencial", icon: FileBarChart, module: "dre" },
-    ],
-  },
-  {
-    label: "Cadastros",
-    items: [
-      { to: "/clientes", label: "Clientes", icon: Users, module: "clientes" },
-      { to: "/fornecedores", label: "Fornecedores", icon: Truck, module: "fornecedores" },
-      { to: "/categorias", label: "Categorias", icon: Tags, module: "categorias" },
-      { to: "/centros-de-custo", label: "Centros de Custo", icon: Boxes, module: "centros" },
-    ],
-  },
-  {
-    label: "Administração",
-    items: [
-      { to: "/permissoes", label: "Permissões de acesso", icon: SlidersHorizontal, module: "permissoes" },
-    ],
-  },
-];
-
-const kindLabel: Record<string, string> = { PF: "Pessoa Física", PJ: "Pessoa Jurídica", RURAL: "Produtor Rural" };
+type NavGroup = {
+  id: string;
+  label: string;
+  icon: React.ElementType;
+  items: NavItem[];
+};
 
 export function AppShell({
   title,
@@ -121,270 +57,208 @@ export function AppShell({
   actions?: ReactNode;
   children: ReactNode;
 }) {
-  const { client, clients, setClientId, chosen, clearClient, segment, setSegment, scope, setScope } =
-    useActiveClient();
-  const { user, can } = useSession();
-  const { theme, toggleTheme } = useTheme();
-  const { loading: authLoading, session, signOut, fullName, user: authUser } = useAuth();
-  const accountEmail = authUser?.email ?? "";
-  const navigate = useNavigate();
+  const { user, isMaster, signOut } = useAuth();
+  const { client } = useActiveClient();
+  const { location } = useRouterState();
 
-  useEffect(() => {
-    if (!authLoading && !session) void navigate({ to: "/auth", replace: true });
-  }, [authLoading, session, navigate]);
-  const pathname = useRouterState({ select: (st) => st.location.pathname });
-  const currentModule = moduleByPath[pathname];
-  const allowed = !currentModule || can(currentModule);
-  const visibleGroups = navGroups
-    .map((g) => ({
-      ...g,
-      items: g.items.filter(
-        (i) => can(i.module) && (!i.segments || i.segments.includes(client.segment)),
-      ),
-    }))
-    .filter((g) => g.items.length);
-  const visibleNav = visibleGroups.flatMap((g) => g.items);
+  // Estado dos grupos abertos/fechados no Accordion
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    operacional: true,
+    documentos: true,
+    analise: true,
+    cadastros: false,
+    admin: false,
+  });
 
-  if (authLoading || !session) {
-    return (
-      <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">
-        Carregando sua sessão…
-      </div>
-    );
-  }
+  const toggleGroup = (id: string) => {
+    setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
-  if (!chosen) return <ClientPicker />;
+  const navGroups: NavGroup[] = [
+    {
+      id: "operacional",
+      label: "Operacional",
+      icon: LayoutDashboard,
+      items: [
+        { path: "/", label: "Painel Principal", icon: LayoutDashboard },
+        { path: "/painel", label: "Cockpit do Operador", icon: UserCheck },
+        { path: "/lancamentos", label: "Lançamentos (Pagar/Receber)", icon: ArrowLeftRight },
+        { path: "/conciliacao", label: "Conciliação Bancária", icon: Landmark },
+        { path: "/safras", label: "Safras & Glebas", icon: Sprout, agroOnly: true },
+        { path: "/calendario", label: "Agenda Financeira", icon: Calendar },
+      ],
+    },
+    {
+      id: "documentos",
+      label: "Documentos & Obrigações",
+      icon: FileText,
+      items: [
+        { path: "/obrigacoes", label: "Obrigações Financeiras", icon: CheckSquare },
+        { path: "/notas-fiscais", label: "Notas Fiscais (NFe)", icon: FileCheck2 },
+        { path: "/boletos", label: "Boletos Bancários", icon: Barcode },
+        { path: "/contratos", label: "Contratos & Barter", icon: ReceiptText },
+        { path: "/documentos", label: "Leitor IA de Documentos", icon: Sparkles },
+      ],
+    },
+    {
+      id: "analise",
+      label: "Análise & Relatórios",
+      icon: TrendingUp,
+      items: [
+        { path: "/fluxo-de-caixa", label: "Fluxo de Caixa Projetado", icon: TrendingUp },
+        { path: "/dre", label: "DRE Gerencial Analítico", icon: FileSpreadsheet },
+      ],
+    },
+    {
+      id: "cadastros",
+      label: "Cadastros Base",
+      icon: Tags,
+      items: [
+        { path: "/clientes", label: "Clientes & Produtores", icon: Users },
+        { path: "/fornecedores", label: "Fornecedores & Favorecidos", icon: UserCheck },
+        { path: "/categorias", label: "Plano de Contas / DRE", icon: Tags },
+        { path: "/centros-de-custo", label: "Centros de Custo", icon: Sliders },
+      ],
+    },
+    {
+      id: "admin",
+      label: "Administração",
+      icon: Shield,
+      items: [{ path: "/permissoes", label: "Permissões de Acesso", icon: ShieldCheck, adminOnly: true }],
+    },
+  ];
 
   return (
-    <div className="min-h-screen bg-background">
-      <aside className="fixed inset-y-0 left-0 hidden w-60 flex-col border-r border-sidebar-border bg-sidebar lg:flex">
-        <div className="flex items-center gap-2 px-5 py-5">
-          <span className="flex size-9 items-center justify-center rounded-md bg-primary text-primary-foreground">
-            {client.segment === "agro" ? <Leaf className="size-5" /> : <Layers className="size-5" />}
-          </span>
-          <div className="leading-tight">
-            <p className="font-display text-sm font-bold text-sidebar-foreground">{segment.brand}</p>
-            <p className="text-[11px] text-muted-foreground">{segment.tagline}</p>
-          </div>
-        </div>
-        <nav className="flex-1 space-y-4 overflow-y-auto px-3 pb-4">
-          {visibleGroups.map((group) => (
-            <div key={group.label} className="space-y-1">
-              <p className="px-3 pt-1 text-[10px] font-semibold tracking-widest text-muted-foreground uppercase">
-                {group.label}
-              </p>
-              {group.items.map((item) => (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  activeOptions={{ exact: item.to === "/" }}
-                  className="flex items-center gap-3 rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[status=active]:bg-sidebar-accent data-[status=active]:font-medium data-[status=active]:text-sidebar-primary"
-                >
-                  <item.icon className="size-4" />
-                  {item.label}
-                </Link>
-              ))}
+    <div className="flex min-h-screen bg-background text-foreground">
+      {/* SIDEBAR LATERAL COM ACCORDION */}
+      <aside className="fixed inset-y-0 left-0 z-30 flex w-64 flex-col border-r border-border bg-sidebar transition-all">
+        {/* Marca / Logo */}
+        <div className="flex h-16 shrink-0 items-center justify-between border-b border-border px-4">
+          <Link to="/" className="flex items-center gap-2.5">
+            <span className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground font-bold shadow-md shadow-primary/20">
+              <Leaf className="size-5" />
+            </span>
+            <div>
+              <p className="font-display font-bold text-sm leading-none">BPO Flow</p>
+              <p className="text-[10px] text-muted-foreground mt-0.5 font-medium">Cockpit Financeiro</p>
             </div>
-          ))}
-        </nav>
-        {segment.showCommodities ? (
-          <div className="m-3 rounded-md border border-sidebar-border bg-sidebar-accent/40 p-3">
-            <p className="mb-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-              Cotações de hoje
-            </p>
-            <ul className="space-y-1.5">
-              {commodities.map((c) => (
-                <li key={c.id} className="flex items-center justify-between text-xs">
-                  <span className="text-sidebar-foreground">{c.name}</span>
-                  <span className="num flex items-center gap-1.5">
-                    R$ {num(c.price)}
-                    <span className={c.change >= 0 ? "text-success" : "text-destructive"}>
-                      {c.change >= 0 ? "+" : ""}
-                      {num(c.change, 1)}%
-                    </span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : (
-          <div className="m-3 rounded-md border border-sidebar-border bg-sidebar-accent/40 p-3">
-            <p className="mb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-              Nicho do cliente
-            </p>
-            <p className="text-sm font-medium text-sidebar-foreground">{segment.label}</p>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              Centro de custo tratado como “{segment.terms.costCenter}”.
-            </p>
-          </div>
-        )}
-      </aside>
-
-      <div className="lg:pl-60">
-        <header className="sticky top-0 z-20 border-b border-border bg-background/85 backdrop-blur">
-          <div className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
-            <Select value={client.id} onValueChange={setClientId}>
-              <SelectTrigger className="h-11 w-full min-w-[16rem] sm:w-auto">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {clients.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    <span className="flex flex-col items-start">
-                      <span className="font-medium">{c.name}</span>
-                      <span className="text-xs text-muted-foreground">
-                        {kindLabel[c.kind]} · {c.doc}
-                      </span>
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Badge variant="outline" className="border-primary/40 text-primary">
-              Cliente ativo
+          </Link>
+          {isMaster ? (
+            <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary text-[10px] px-2 py-0.5">
+              Super Admin
             </Badge>
-            <Select value={client.segment} onValueChange={(v) => setSegment(v as SegmentId)}>
-              <SelectTrigger className="h-11 w-auto min-w-[11rem]" aria-label="Nicho do cliente">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {segmentList.map((s) => (
-                  <SelectItem key={s.id} value={s.id}>
-                    <span className="flex flex-col items-start">
-                      <span className="font-medium">{s.label}</span>
-                      <span className="text-xs text-muted-foreground">{s.tagline}</span>
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select value={scope} onValueChange={(v) => setScope(v as "ativo" | "todos")}>
-              <SelectTrigger className="h-11 w-auto min-w-[12rem]" aria-label="Filtro de cliente">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ativo">Somente cliente ativo</SelectItem>
-                <SelectItem value="todos">Toda a carteira</SelectItem>
-              </SelectContent>
-            </Select>
-            <span className="hidden text-xs text-muted-foreground md:inline">{client.city}</span>
-            <div className="ml-auto flex items-center gap-3">
-              {user.role === "cliente" ? null : (
+          ) : null}
+        </div>
+
+        {/* NAVEGAÇÃO EM GRUPOS RETRÁTEIS */}
+        <div className="flex-1 overflow-y-auto px-3 py-4 space-y-3">
+          {navGroups.map((group) => {
+            if (group.id === "admin" && !isMaster) return null;
+
+            const isOpen = openGroups[group.id];
+            const GroupIcon = group.icon;
+
+            return (
+              <div key={group.id} className="space-y-1">
+                {/* BOTÃO DO ACCORDION / CABEÇALHO DO GRUPO */}
                 <button
                   type="button"
-                  onClick={clearClient}
-                  className="flex items-center gap-1.5 rounded-md border border-border px-3 py-2 text-xs text-muted-foreground transition-colors hover:text-foreground"
+                  onClick={() => toggleGroup(group.id)}
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-secondary/60 hover:text-foreground transition-colors uppercase tracking-wider"
                 >
-                  <Repeat className="size-3.5" /> Trocar cliente
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={toggleTheme}
-                className="rounded-md border border-border p-2 text-muted-foreground transition-colors hover:text-foreground"
-                aria-label={theme === "dark" ? "Ativar tema claro" : "Ativar tema escuro"}
-                title={theme === "dark" ? "Tema claro" : "Tema escuro"}
-              >
-                {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
-              </button>
-              <button
-                type="button"
-                className="relative rounded-md border border-border p-2 text-muted-foreground transition-colors hover:text-foreground"
-                aria-label="Notificações"
-              >
-                <Bell className="size-4" />
-                <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-accent text-[10px] font-bold text-accent-foreground">
-                  {client.pendingRecon > 9 ? "9+" : client.pendingRecon}
-                </span>
-              </button>
-              <div
-                className="flex h-11 items-center gap-2 rounded-md border border-border px-3"
-                aria-label="Perfil de acesso"
-              >
-                <span className="flex size-6 items-center justify-center rounded-full bg-secondary text-[10px] font-semibold">
-                  {user.initials}
-                </span>
-                <span className="hidden flex-col items-start leading-tight sm:flex">
-                  <span className="max-w-[12rem] truncate text-sm font-medium">
-                    {fullName || user.name}
+                  <span className="flex items-center gap-2">
+                    <GroupIcon className="size-3.5 text-primary" />
+                    {group.label}
                   </span>
-                  <span className="text-xs text-muted-foreground">{roleLabel[user.role]}</span>
-                </span>
+                  {isOpen ? (
+                    <ChevronDown className="size-3.5 transition-transform" />
+                  ) : (
+                    <ChevronRight className="size-3.5 transition-transform" />
+                  )}
+                </button>
+
+                {/* SUBMENUS (QUANDO ABERTO) */}
+                {isOpen && (
+                  <div className="pl-2 space-y-0.5 border-l border-border/50 ml-3 py-1">
+                    {group.items.map((item) => {
+                      if (item.adminOnly && !isMaster) return null;
+                      if (item.agroOnly && client.segment !== "agro") return null;
+
+                      const isActive = location.pathname === item.path;
+                      const ItemIcon = item.icon;
+
+                      return (
+                        <Link
+                          key={item.path}
+                          to={item.path}
+                          className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-xs font-medium transition-all ${
+                            isActive
+                              ? "bg-primary text-primary-foreground font-semibold shadow-sm"
+                              : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                          }`}
+                        >
+                          <ItemIcon className="size-4 shrink-0" />
+                          <span className="truncate">{item.label}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-              <div className="flex items-center gap-2 rounded-md border border-border px-3 py-1.5">
-                <div className="hidden leading-tight sm:block">
-                  <p className="max-w-[14rem] truncate text-xs font-medium">
-                    {fullName || accountEmail || "Usuário"}
-                  </p>
-                  <p className="max-w-[14rem] truncate text-[11px] text-muted-foreground">
-                    {accountEmail}
-                  </p>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="gap-1.5"
-                  onClick={() => void signOut()}
-                  aria-label="Sair da conta"
-                  title="Sair"
-                >
-                  <LogOut className="size-4" />
-                  <span className="text-xs">Sair</span>
-                </Button>
-              </div>
+            );
+          })}
+        </div>
+
+        {/* NICHO / PERFIL DO CLIENTE ATIVO (RODAPÉ DA SIDEBAR) */}
+        <div className="border-t border-border p-3">
+          <div className="rounded-lg border border-border bg-secondary/30 p-2.5 space-y-1">
+            <p className="text-[10px] font-semibold uppercase text-muted-foreground tracking-wider">Cliente Ativo</p>
+            <p className="text-xs font-bold truncate">{client.name}</p>
+            <Badge variant="outline" className="text-[9px] px-1.5 py-0 border-primary/40 text-primary">
+              {client.segment.toUpperCase()}
+            </Badge>
+          </div>
+        </div>
+      </aside>
+
+      {/* ÁREA PRINCIPAL / CONTEÚDO */}
+      <div className="flex flex-1 flex-col pl-64">
+        {/* HEADER FIXO SUPERIOR */}
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-border bg-background/80 px-6 backdrop-blur-md">
+          {/* Seletor Global de Cliente */}
+          <div className="flex items-center gap-4">
+            <ClientPicker />
+          </div>
+
+          {/* Ações e Usuário */}
+          <div className="flex items-center gap-3">
+            <div className="hidden sm:block text-right">
+              <p className="text-xs font-semibold">{user?.email}</p>
+              <p className="text-[10px] text-muted-foreground">{isMaster ? "Super Administrador" : "Operador BPO"}</p>
             </div>
-          </div>
-          <div className="flex items-center justify-between gap-2 border-t border-border px-4 py-2 sm:hidden">
-            <span className="min-w-0 truncate text-[11px] text-muted-foreground">
-              {accountEmail || fullName}
-            </span>
-            <button
-              type="button"
-              onClick={() => void signOut()}
-              className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[11px] text-muted-foreground"
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => signOut()}
+              className="text-xs text-muted-foreground hover:text-destructive gap-1.5"
             >
-              <LogOut className="size-3" /> Sair
-            </button>
+              <LogOut className="size-4" /> Sair
+            </Button>
           </div>
-          <nav className="flex gap-1 overflow-x-auto border-t border-border px-2 py-1 lg:hidden">
-            {visibleNav.map((item) => (
-              <Link
-                key={item.to}
-                to={item.to}
-                activeOptions={{ exact: item.to === "/" }}
-                className="rounded-md px-3 py-1.5 text-xs whitespace-nowrap text-muted-foreground data-[status=active]:bg-secondary data-[status=active]:text-foreground"
-              >
-                {item.label}
-              </Link>
-            ))}
-          </nav>
         </header>
 
-        <main className="px-4 py-6 sm:px-6">
-          <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h1 className="text-2xl font-bold">{title}</h1>
-              {subtitle ? <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p> : null}
-            </div>
-            {actions}
-          </div>
-          {allowed ? (
-            children
-          ) : (
-            <div className="panel flex flex-col items-center gap-3 px-6 py-16 text-center">
-              <span className="rounded-md bg-destructive/10 p-3 text-destructive">
-                <Lock className="size-6" />
-              </span>
-              <h2 className="text-lg font-semibold">Acesso restrito</h2>
-              <p className="max-w-md text-sm text-muted-foreground">
-                O perfil <strong>{roleLabel[user.role]}</strong> não tem permissão para o módulo desta
-                página. Solicite acesso ao administrador da conta.
-              </p>
-              <Link to="/" className="text-sm font-medium text-primary hover:underline">
-                Voltar ao Painel principal
-              </Link>
+        {/* CONTEÚDO DA PÁGINA */}
+        <main className="flex-1 p-6 space-y-6">
+          {(title || actions) && (
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
+              <div>
+                <h1 className="text-2xl font-bold tracking-tight font-display">{title}</h1>
+                {subtitle && <p className="mt-1 text-xs text-muted-foreground">{subtitle}</p>}
+              </div>
+              {actions && <div className="flex items-center gap-2">{actions}</div>}
             </div>
           )}
+          {children}
         </main>
       </div>
     </div>
