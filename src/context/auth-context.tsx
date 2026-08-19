@@ -1,7 +1,9 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import type { Role } from "@/lib/roles";
+
+export type ApprovalStatus = "pending" | "approved" | "blocked";
 
 type Ctx = {
   loading: boolean;
@@ -10,6 +12,8 @@ type Ctx = {
   role: Role | null;
   fullName: string;
   isMaster: boolean;
+  approval: ApprovalStatus | null;
+  refreshApproval: () => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -30,6 +34,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [role, setRole] = useState<Role | null>(null);
   const [fullName, setFullName] = useState("");
+  const [approval, setApproval] = useState<ApprovalStatus | null>(null);
 
   useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
@@ -97,6 +102,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const currentEmail = (session?.user?.email ?? "").trim().toLowerCase();
   const isMaster = MASTER_EMAILS.includes(currentEmail);
 
+  const uid = session?.user?.id ?? null;
+  const refreshApproval = useCallback(async () => {
+    if (!uid) {
+      setApproval(null);
+      return;
+    }
+    if (MASTER_EMAILS.includes((session?.user?.email ?? "").trim().toLowerCase())) {
+      setApproval("approved");
+      return;
+    }
+    const { data } = await supabase
+      .from("user_approvals")
+      .select("status")
+      .eq("user_id", uid)
+      .maybeSingle();
+    setApproval(((data?.status as ApprovalStatus) ?? "pending") as ApprovalStatus);
+  }, [uid, session?.user?.email]);
+
+  useEffect(() => {
+    void refreshApproval();
+  }, [refreshApproval]);
+
   return (
     <AuthContext.Provider
       value={{
@@ -106,6 +133,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         role: isMaster ? ("admin" as Role) : role,
         fullName,
         isMaster,
+        approval: isMaster ? "approved" : approval,
+        refreshApproval,
         signOut: async () => {
           await supabase.auth.signOut();
         },
