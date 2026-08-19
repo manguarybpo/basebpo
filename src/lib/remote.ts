@@ -26,20 +26,17 @@ export function toClient(row: ClientRow): Client {
     kind: row.kind as ClientKind,
     segment: row.segment as SegmentId,
     city: row.city,
-    balance: Number(row.balance),
-    pendingRecon: row.pending_recon,
-    dueToday: row.due_today,
-    overdue: row.overdue,
+    balance: Number(row.balance || 0),
+    pendingRecon: row.pending_recon || 0,
+    dueToday: row.due_today || 0,
+    overdue: row.overdue || 0,
     health: (row.health as Client["health"]) ?? "ok",
   };
 }
 
 export async function fetchClients(): Promise<Client[]> {
-  const { data, error } = await supabase
-    .from("clients")
-    .select("*")
-    .eq("active", true)
-    .order("name");
+  const { data, error } = await supabase.from("clients").select("*").eq("active", true).order("name");
+
   if (error) throw error;
   return (data ?? []).map((r) => toClient(r as ClientRow));
 }
@@ -54,8 +51,42 @@ export type NewClient = {
 };
 
 export async function createClient(input: NewClient) {
-  const { data, error } = await supabase.from("clients").insert(input).select().single();
+  const { data: authData } = await supabase.auth.getUser();
+  const userId = authData?.user?.id;
+
+  const { data, error } = await supabase
+    .from("clients")
+    .insert({
+      id: input.id,
+      name: input.name,
+      doc: input.doc,
+      kind: input.kind,
+      segment: input.segment,
+      city: input.city,
+      balance: 0,
+      pending_recon: 0,
+      due_today: 0,
+      overdue: 0,
+      health: "ok",
+      active: true,
+    })
+    .select()
+    .single();
+
   if (error) throw error;
+
+  // Garante que o criador receba acesso imediato ao cliente criado
+  if (userId) {
+    try {
+      await supabase.from("client_access").insert({
+        user_id: userId,
+        client_id: input.id,
+      });
+    } catch {
+      // Ignora erro se já tiver acesso por ser admin
+    }
+  }
+
   return toClient(data as ClientRow);
 }
 
@@ -69,7 +100,7 @@ export function slugify(value: string) {
     .slice(0, 40);
 }
 
-/* ---------- acesso por cliente ---------- */
+/* ---------- Acesso e Usuários ---------- */
 
 export type AccessUser = { id: string; name: string; email: string; role: string };
 
@@ -78,7 +109,9 @@ export async function fetchUsersWithRoles(): Promise<AccessUser[]> {
     supabase.from("profiles").select("id, full_name, email").order("full_name"),
     supabase.from("user_roles").select("user_id, role"),
   ]);
+
   const roleById = new Map((roles ?? []).map((r) => [r.user_id, r.role as string]));
+
   return (profiles ?? []).map((p) => ({
     id: p.id,
     name: p.full_name || p.email || "Usuário",
@@ -99,15 +132,11 @@ export async function grantAccess(userId: string, clientId: string) {
 }
 
 export async function revokeAccess(userId: string, clientId: string) {
-  const { error } = await supabase
-    .from("client_access")
-    .delete()
-    .eq("user_id", userId)
-    .eq("client_id", clientId);
+  const { error } = await supabase.from("client_access").delete().eq("user_id", userId).eq("client_id", clientId);
   if (error) throw error;
 }
 
-/* ---------- obrigações ---------- */
+/* ---------- Obrigações e Documentos ---------- */
 
 type ObligationRow = {
   id: string;
@@ -131,7 +160,7 @@ export function toObligation(row: ObligationRow): Obligation {
     category: row.category as Obligation["category"],
     competence: row.competence,
     due: row.due,
-    amount: Number(row.amount),
+    amount: Number(row.amount || 0),
     status: row.status as Obligation["status"],
     responsible: row.responsible,
     visibleToClient: row.visible_to_client,
@@ -162,168 +191,7 @@ export async function insertObligation(o: Omit<Obligation, "id">): Promise<Oblig
     })
     .select()
     .single();
+
   if (error) throw error;
   return toObligation(data as ObligationRow);
-}
-
-export async function updateObligation(
-  id: string,
-  patch: { status?: string; docs?: ObligationDoc[]; visible_to_client?: boolean },
-) {
-  const { error } = await supabase.from("obligations").update(patch).eq("id", id);
-  if (error) throw error;
-}
-
-/* ---------- documentos lidos pela IA ---------- */
-
-export type StoredDoc = {
-  id: string;
-  clientId: string;
-  arquivo: string;
-  tipo: string;
-  emissor: string;
-  documento: string;
-  valor: number;
-  vencimento: string;
-  competencia: string;
-  categoria: string;
-  linhaDigitavel: string;
-  resumo: string;
-  confianca: number;
-  enviado: boolean;
-};
-
-type DocRow = {
-  id: string;
-  client_id: string;
-  arquivo: string;
-  tipo: string;
-  emissor: string;
-  documento: string;
-  valor: number;
-  vencimento: string | null;
-  competencia: string;
-  categoria: string;
-  linha_digitavel: string;
-  resumo: string;
-  confianca: number;
-  enviado: boolean;
-};
-
-function toDoc(row: DocRow): StoredDoc {
-  return {
-    id: row.id,
-    clientId: row.client_id,
-    arquivo: row.arquivo,
-    tipo: row.tipo,
-    emissor: row.emissor,
-    documento: row.documento,
-    valor: Number(row.valor),
-    vencimento: row.vencimento ?? "",
-    competencia: row.competencia,
-    categoria: row.categoria,
-    linhaDigitavel: row.linha_digitavel,
-    resumo: row.resumo,
-    confianca: Number(row.confianca),
-    enviado: row.enviado,
-  };
-}
-
-export async function fetchDocs(clientId: string): Promise<StoredDoc[]> {
-  const { data, error } = await supabase
-    .from("documents")
-    .select("*")
-    .eq("client_id", clientId)
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-  return (data ?? []).map((r) => toDoc(r as DocRow));
-}
-
-export async function insertDoc(
-  clientId: string,
-  userId: string,
-  d: Omit<StoredDoc, "id" | "clientId" | "enviado">,
-): Promise<StoredDoc> {
-  const { data, error } = await supabase
-    .from("documents")
-    .insert({
-      client_id: clientId,
-      created_by: userId,
-      arquivo: d.arquivo,
-      tipo: d.tipo,
-      emissor: d.emissor,
-      documento: d.documento,
-      valor: d.valor,
-      vencimento: d.vencimento || null,
-      competencia: d.competencia,
-      categoria: d.categoria,
-      linha_digitavel: d.linhaDigitavel,
-      resumo: d.resumo,
-      confianca: d.confianca,
-    })
-    .select()
-    .single();
-  if (error) throw error;
-  return toDoc(data as DocRow);
-}
-
-export async function markDocSent(id: string) {
-  const { error } = await supabase.from("documents").update({ enviado: true }).eq("id", id);
-  if (error) throw error;
-}
-
-export async function fetchDocsForClients(clientIds: string[]): Promise<StoredDoc[]> {
-  if (clientIds.length === 0) return [];
-  const { data, error } = await supabase
-    .from("documents")
-    .select("*")
-    .in("client_id", clientIds)
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-  return (data ?? []).map((r) => toDoc(r as DocRow));
-}
-
-/* ---------- aprovação de usuários (somente contas mestres) ---------- */
-
-export type ApprovalStatus = "pending" | "approved" | "blocked";
-
-export async function fetchApprovals(): Promise<Record<string, ApprovalStatus>> {
-  const { data, error } = await supabase.from("user_approvals").select("user_id, status");
-  if (error) throw error;
-  const out: Record<string, ApprovalStatus> = {};
-  for (const r of data ?? []) out[r.user_id] = (r.status as ApprovalStatus) ?? "pending";
-  return out;
-}
-
-export async function fetchMyApproval(userId: string): Promise<ApprovalStatus | null> {
-  const { data, error } = await supabase
-    .from("user_approvals")
-    .select("status")
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (error) return null;
-  return (data?.status as ApprovalStatus) ?? null;
-}
-
-export async function setApproval(userId: string, status: ApprovalStatus) {
-  const { error } = await supabase
-    .from("user_approvals")
-    .upsert(
-      {
-        user_id: userId,
-        status,
-        approved_at: status === "approved" ? new Date().toISOString() : null,
-      },
-      { onConflict: "user_id" },
-    );
-  if (error) throw error;
-}
-
-export async function setUserRole(userId: string, role: string) {
-  const { error: delErr } = await supabase.from("user_roles").delete().eq("user_id", userId);
-  if (delErr) throw delErr;
-  const { error } = await supabase
-    .from("user_roles")
-    .insert({ user_id: userId, role: role as "admin" | "bpo" | "cliente" });
-  if (error) throw error;
 }
