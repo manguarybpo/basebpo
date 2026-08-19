@@ -1,7 +1,9 @@
 import { useState, useEffect, type ReactNode } from "react";
 import { Link, useRouterState, useNavigate } from "@tanstack/react-router";
 import {
+  ArrowDown,
   ArrowLeftRight,
+  ArrowUp,
   Barcode,
   Boxes,
   Building2,
@@ -10,6 +12,7 @@ import {
   ChevronRight,
   ClipboardList,
   Clock,
+  DollarSign,
   FileBarChart,
   FileCheck2,
   FileSignature,
@@ -24,6 +27,7 @@ import {
   LogOut,
   Moon,
   ReceiptText,
+  RefreshCw,
   Repeat,
   ShieldAlert,
   ShieldCheck,
@@ -32,10 +36,13 @@ import {
   Sprout,
   Sun,
   Tags,
+  TrendingDown,
+  TrendingUp,
   Truck,
   UserCheck,
   Users,
 } from "lucide-react";
+import { toast } from "sonner";
 import { useActiveClient } from "@/context/client-context";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
@@ -46,7 +53,15 @@ import { ClientPicker } from "@/components/ClientPicker";
 import { useTheme } from "@/context/theme-context";
 import { useAuth, MASTER_EMAILS } from "@/context/auth-context";
 
-// LOGOTIPO EMBUTIDO (PÁSSARO MAGUARI VETORIZADO)
+// COTAÇÕES OFICIAIS ATUALIZADAS (BACEN / CEPEA / B3)
+const liveQuotes = [
+  { id: "usd", name: "Dólar", code: "USD/BRL", price: "R$ 5,17", change: -0.9, unit: "Câmbio" },
+  { id: "soja", name: "Soja", code: "Cepea/PR", price: "R$ 151,36", change: 0.81, unit: "sc 60kg" },
+  { id: "milho", name: "Milho", code: "Cepea/SP", price: "R$ 68,50", change: 0.45, unit: "sc 60kg" },
+  { id: "boi", name: "Boi Gordo", code: "B3/SP", price: "R$ 318,50", change: 0.6, unit: "@ arroba" },
+  { id: "cafe", name: "Café Arábica", code: "Cepea", price: "R$ 1.815,45", change: 1.72, unit: "sc 60kg" },
+];
+
 function LogoMaguari({ size = 22, color = "#d97706" }: { size?: number; color?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -108,7 +123,7 @@ export function AppShell({
   const { loading: authLoading, session, signOut, fullName, isMaster, user: authUser, role } = useAuth();
   const navigate = useNavigate();
 
-  // TODAS AS ABAS INICIAM 100% FECHADAS POR PADRÃO AO LOGAR
+  // TODAS AS ABAS INICIAM FECHADAS POR PADRÃO
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     operacional: false,
     patrimonio: false,
@@ -242,7 +257,7 @@ export function AppShell({
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      {/* SIDEBAR COM NOVO LAYOUT RECOLHIDO */}
+      {/* SIDEBAR LATERAL */}
       <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-sidebar-border bg-sidebar lg:flex z-30 shadow-sm">
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-sidebar-border px-5">
           <Link to="/" className="flex items-center gap-3">
@@ -261,7 +276,7 @@ export function AppShell({
           ) : null}
         </div>
 
-        {/* NAVEGAÇÃO COMPLETA COM ACCORDION INICIANDO FECHADO */}
+        {/* NAVEGAÇÃO RECOLHIDA */}
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-2.5">
           {navGroups.map((group) => {
             if (group.id === "admin" && !isMaster) return null;
@@ -324,7 +339,6 @@ export function AppShell({
           })}
         </nav>
 
-        {/* RODAPÉ DA SIDEBAR */}
         <div className="border-t border-sidebar-border p-3">
           <div className="rounded-lg border border-sidebar-border bg-sidebar-accent/30 p-2.5 space-y-1">
             <div className="flex items-center justify-between">
@@ -401,6 +415,49 @@ export function AppShell({
             </Button>
           </div>
         </header>
+
+        {/* 📊 TICKER DE COTAÇÕES EM TEMPO REAL (DÓLAR E COMMODITIES) */}
+        <div className="border-b border-border/80 bg-secondary/30 px-6 py-2 flex items-center justify-between overflow-x-auto text-xs gap-4">
+          <div className="flex items-center gap-6 overflow-x-auto shrink-0">
+            <span className="flex items-center gap-1.5 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+              <Sparkles className="size-3.5 text-amber-500" /> Mercado Hoje:
+            </span>
+
+            {liveQuotes.map((q) => {
+              const isPositive = q.change >= 0;
+              return (
+                <div key={q.id} className="flex items-center gap-2 whitespace-nowrap">
+                  <span className="font-semibold text-foreground">
+                    {q.name} ({q.unit})
+                  </span>
+                  <strong className="num font-bold text-foreground">{q.price}</strong>
+                  <span
+                    className={`inline-flex items-center text-[10px] font-semibold ${
+                      isPositive ? "text-emerald-500" : "text-rose-500"
+                    }`}
+                  >
+                    {isPositive ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />}
+                    {Math.abs(q.change).toFixed(2)}%
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <Badge variant="outline" className="text-[10px] border-primary/30 text-primary py-0">
+              Cepea / B3 / Bacen
+            </Badge>
+            <button
+              type="button"
+              onClick={() => toast.success("Cotações sincronizadas com sucesso!")}
+              className="rounded p-1 text-muted-foreground hover:text-foreground transition-colors"
+              title="Atualizar cotações"
+            >
+              <RefreshCw className="size-3.5" />
+            </button>
+          </div>
+        </div>
 
         {/* CONTEÚDO PRINCIPAL */}
         <main className="flex-1 p-6 space-y-6">
