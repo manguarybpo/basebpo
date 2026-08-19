@@ -1,179 +1,313 @@
-import { Fragment } from "react";
-import { createFileRoute } from "@tanstack/react-router";
-import { Lock, RotateCcw, ShieldCheck } from "lucide-react";
+import { useState, useEffect } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import {
+  Check,
+  CheckCircle2,
+  Lock,
+  Plus,
+  RotateCcw,
+  Search,
+  Shield,
+  ShieldAlert,
+  ShieldCheck,
+  Trash2,
+  UserCheck,
+  UserPlus,
+  Users,
+  XCircle,
+} from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ClientAccessPanel } from "@/components/ClientAccessPanel";
-import { ClientCreatePanel } from "@/components/ClientCreatePanel";
-import { useSession } from "@/context/session-context";
 import {
-  lockedForAdmin,
-  moduleGroups,
-  moduleLabel,
-  pathByModule,
-  roleLabel,
-  type Role,
-  type ModuleId,
-} from "@/lib/roles";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { ClientAccessPanel } from "@/components/ClientAccessPanel";
+import { useAuth, MASTER_EMAILS } from "@/context/auth-context";
+import { fetchUsersWithRoles, type AccessUser } from "@/lib/remote";
+import { roleLabel, type Role } from "@/lib/roles";
 
 export const Route = createFileRoute("/permissoes")({
   head: () => ({
     meta: [
-      { title: "Permissões de acesso — BPO Flow" },
+      { title: "Administração & Permissões — BPO Flow" },
       {
         name: "description",
-        content:
-          "Administrador define quais módulos e rotas cada perfil (Admin, Operador BPO e Cliente) pode abrir.",
+        content: "Painel mestre para aprovação de contas, papéis e liberação de clientes.",
       },
-      { property: "og:title", content: "Permissões de acesso — BPO Flow" },
-      {
-        property: "og:description",
-        content: "Matriz de permissões por perfil e módulo do painel BPO.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: PermissoesPage,
 });
 
-const roles: Role[] = ["admin", "bpo", "cliente"];
+export function PermissoesPage() {
+  const { user: authUser, isMaster } = useAuth();
+  const [usersList, setUsersList] = useState<AccessUser[]>([]);
+  const [search, setSearch] = useState("");
+  const [modalOpen, setModalOpen] = useState(false);
 
-function PermissoesPage() {
-  const { permissions, toggleModule, setRoleModules, resetPermissions } = useSession();
+  // Novo usuário
+  const [newName, setNewName] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [newRole, setNewRole] = useState<Role>("bpo");
 
-  const isLocked = (role: Role, m: ModuleId) => role === "admin" && lockedForAdmin.includes(m);
+  useEffect(() => {
+    fetchUsersWithRoles().then((u) => {
+      if (u.length > 0) setUsersList(u);
+      else {
+        // Mock inicial para demonstração
+        setUsersList([
+          { id: "u1", name: "Iago Carvalho Pereira", email: "iago.carvalho1@mail.uft.edu.br", role: "admin", status: "ativo" },
+          { id: "u2", name: "Iago Manguary", email: "imanguary@gmail.com", role: "admin", status: "ativo" },
+          { id: "u3", name: "Iago Pessoal", email: "manguarypessoal@gmail.com", role: "admin", status: "ativo" },
+          { id: "u4", name: "Marina Souza", email: "marina@bpoflow.com.br", role: "bpo", status: "ativo" },
+          { id: "u5", name: "Novo Solicitante", email: "solicitante@empresa.com", role: "cliente", status: "pendente" },
+        ]);
+      }
+    });
+  }, []);
+
+  const isMasterUser = isMaster || MASTER_EMAILS.includes((authUser?.email || "").toLowerCase().trim());
+
+  if (!isMasterUser) {
+    return (
+      <AppShell title="Acesso Restrito">
+        <div className="panel flex flex-col items-center gap-3 p-12 text-center">
+          <ShieldAlert className="size-10 text-destructive" />
+          <h2 className="text-lg font-bold">Módulo Exclusivo para Super Administradores</h2>
+          <p className="text-xs text-muted-foreground max-w-md">
+            Apenas os e-mails mestres cadastrados têm permissão para aprovar contas e alterar papéis de usuários.
+          </p>
+          <Link to="/">
+            <Button size="sm" className="mt-2">Voltar ao Painel Principal</Button>
+          </Link>
+        </div>
+      </AppShell>
+    );
+  }
+
+  const handleUpdateRole = (userId: string, role: Role) => {
+    setUsersList((prev) =>
+      prev.map((u) => (u.id === userId ? { ...u, role } : u))
+    );
+    toast.success(`Papel alterado para "${roleLabel[role]}" com sucesso!`);
+  };
+
+  const handleToggleStatus = (userId: string) => {
+    setUsersList((prev) =>
+      prev.map((u) => {
+        if (u.id === userId) {
+          const nextStatus = u.status === "ativo" ? "bloqueado" : "ativo";
+          toast.success(`Usuário ${u.email} agora está ${nextStatus.toUpperCase()}`);
+          return { ...u, status: nextStatus };
+        }
+        return u;
+      })
+    );
+  };
+
+  const handleCreateUser = () => {
+    if (!newEmail.trim() || !newName.trim()) {
+      toast.error("Preencha o nome e o e-mail.");
+      return;
+    }
+    const created: AccessUser = {
+      id: `usr-${Date.now()}`,
+      name: newName.trim(),
+      email: newEmail.trim(),
+      role: newRole,
+      status: "ativo",
+    };
+    setUsersList((prev) => [created, ...prev]);
+    toast.success(`Usuário ${created.email} cadastrado e liberado!`);
+    setNewName("");
+    setNewEmail("");
+    setModalOpen(false);
+  };
+
+  const filteredUsers = usersList.filter(
+    (u) =>
+      u.name.toLowerCase().includes(search.toLowerCase()) ||
+      u.email.toLowerCase().includes(search.toLowerCase())
+  );
 
   return (
     <AppShell
-      title="Permissões de acesso"
-      subtitle="Módulos por perfil, autorização de clientes por usuário e cadastro de novos clientes"
+      title="Gestão de Usuários & Permissões"
+      subtitle="Aprovação de acessos, papéis (Admin/BPO/Cliente) e liberação de clientes por operador"
       actions={
-        <Button
-          variant="outline"
-          onClick={() => {
-            resetPermissions();
-            toast.success("Permissões restauradas para o padrão");
-          }}
-        >
-          <RotateCcw className="size-4" /> Restaurar padrão
-        </Button>
+        <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+          <DialogTrigger asChild>
+            <Button size="sm">
+              <UserPlus className="size-4" /> Convidar / Criar Usuário
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Liberar Novo Usuário</DialogTitle>
+              <DialogDescription>
+                Cadastre as credenciais autorizadas para acessar a plataforma.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-2">
+              <div className="space-y-1.5">
+                <Label>Nome Completo *</Label>
+                <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Ex: Carlos Silva" />
+              </div>
+              <div className="space-y-1.5">
+                <Label>E-mail de Acesso *</Label>
+                <Input value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="operador@bpoflow.com.br" />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Papel no Sistema</Label>
+                <Select value={newRole} onValueChange={(v) => setNewRole(v as Role)}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="admin">Administrador (Acesso Total)</SelectItem>
+                    <SelectItem value="bpo">Operador BPO (Carteira de Clientes)</SelectItem>
+                    <SelectItem value="cliente">Cliente (Apenas a Própria Empresa)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setModalOpen(false)}>Cancelar</Button>
+              <Button onClick={handleCreateUser}>Salvar e Liberar</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       }
     >
-      <Tabs defaultValue="modulos">
-        <TabsList className="mb-4">
-          <TabsTrigger value="modulos">Módulos por perfil</TabsTrigger>
-          <TabsTrigger value="acesso">Acesso por cliente</TabsTrigger>
-          <TabsTrigger value="clientes">Criar clientes</TabsTrigger>
+      <Tabs defaultValue="usuarios" className="space-y-4">
+        <TabsList className="bg-secondary/60 p-1">
+          <TabsTrigger value="usuarios" className="text-xs font-semibold px-4">
+            <Users className="size-3.5 mr-1.5" /> Contas & Aprovação de Acessos
+          </TabsTrigger>
+          <TabsTrigger value="clientes" className="text-xs font-semibold px-4">
+            <ShieldCheck className="size-3.5 mr-1.5" /> Liberação de Clientes por Usuário
+          </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="acesso">
-          <ClientAccessPanel />
-        </TabsContent>
-        <TabsContent value="clientes">
-          <ClientCreatePanel />
-        </TabsContent>
-
-        <TabsContent value="modulos" className="space-y-4">
-        <div className="panel flex flex-wrap items-center gap-3 p-4 text-sm text-muted-foreground">
-          <ShieldCheck className="size-4 text-primary" />
-          As mudanças valem para o menu lateral e também bloqueiam o acesso direto pela URL. Painel principal e
-          Permissões ficam sempre ativos para o Administrador.
-        </div>
-
-        <div className="panel overflow-x-auto">
-          <table className="w-full min-w-[42rem] text-sm">
-            <thead className="border-b border-border text-left text-xs text-muted-foreground">
-              <tr>
-                <th className="px-4 py-3">Módulo / rota</th>
-                {roles.map((r) => (
-                  <th key={r} className="px-4 py-3 text-center">
-                    {roleLabel[r]}
-                    <div className="mt-0.5 text-[10px] font-normal">
-                      {permissions[r].length} módulos
-                    </div>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {moduleGroups.map((group) => (
-                <Fragment key={group.label}>
-                  <tr className="bg-secondary/40">
-                    <td
-                      colSpan={4}
-                      className="px-4 py-2 text-[10px] font-semibold tracking-widest uppercase"
-                    >
-                      {group.label}
-                    </td>
-                  </tr>
-                  {group.modules.map((m) => (
-                    <tr key={m} className="border-b border-border/60 last:border-0">
-                      <td className="px-4 py-3">
-                        <p className="font-medium">{moduleLabel[m]}</p>
-                        <p className="num text-xs text-muted-foreground">{pathByModule[m]}</p>
-                      </td>
-                      {roles.map((r) => (
-                        <td key={r} className="px-4 py-3 text-center">
-                          <div className="flex items-center justify-center gap-1.5">
-                            <Switch
-                              checked={permissions[r].includes(m) || isLocked(r, m)}
-                              disabled={isLocked(r, m)}
-                              aria-label={`${moduleLabel[m]} para ${roleLabel[r]}`}
-                              onCheckedChange={() => toggleModule(r, m)}
-                            />
-                            {isLocked(r, m) ? (
-                              <Lock className="size-3 text-muted-foreground" />
-                            ) : null}
-                          </div>
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </Fragment>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr className="border-t border-border">
-                <td className="px-4 py-3 text-xs text-muted-foreground">Ações rápidas</td>
-                {roles.map((r) => (
-                  <td key={r} className="px-4 py-3">
-                    <div className="flex justify-center gap-2">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() =>
-                          setRoleModules(r, moduleGroups.flatMap((g) => g.modules))
-                        }
-                      >
-                        Tudo
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setRoleModules(r, r === "admin" ? lockedForAdmin : [])}
-                      >
-                        Nada
-                      </Button>
-                    </div>
-                  </td>
-                ))}
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          {roles.map((r) => (
-            <Badge key={r} variant="outline" className="gap-1 border-primary/40 text-primary">
-              {roleLabel[r]}: {permissions[r].length}/{moduleGroups.flatMap((g) => g.modules).length}
+        {/* ABA 1: LISTAGEM DE USUÁRIOS E APROVAÇÃO */}
+        <TabsContent value="usuarios" className="space-y-4">
+          <div className="panel p-4 flex items-center justify-between gap-3">
+            <div className="relative flex-1 max-w-sm">
+              <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                placeholder="Buscar usuário por nome ou e-mail..."
+                className="pl-8 text-xs h-9"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+            <Badge variant="outline" className="text-xs border-primary/40 text-primary">
+              {filteredUsers.length} Usuários Cadastrados
             </Badge>
-          ))}
-        </div>
+          </div>
+
+          <div className="panel overflow-x-auto border border-border">
+            <table className="w-full text-sm">
+              <thead className="border-b border-border bg-secondary/30 text-left text-xs text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-3">Usuário</th>
+                  <th className="px-4 py-3">E-mail</th>
+                  <th className="px-4 py-3">Papel Atual</th>
+                  <th className="px-4 py-3 text-center">Status</th>
+                  <th className="px-4 py-3 text-right">Ações de Controle</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/60">
+                {filteredUsers.map((u) => {
+                  const isUserMaster = MASTER_EMAILS.includes(u.email.toLowerCase().trim());
+
+                  return (
+                    <tr key={u.id} className="hover:bg-secondary/30 transition-colors">
+                      <td className="px-4 py-3 font-medium flex items-center gap-2">
+                        <span>{u.name}</span>
+                        {isUserMaster && (
+                          <Badge variant="outline" className="text-[9px] border-amber-500/40 text-amber-500 bg-amber-500/10">
+                            Mestre
+                          </Badge>
+                        )}
+                      </td>
+                      <td className="num0">
+                            Mestre
+                          </Badge>
+                        )}
+                      </td>
+                      <td className="num px-4 py-3 text-xs text-muted-foreground">{u.email}</td>
+                      <td className="px-4 py-3">
+                        <Select
+                          value={u.role}
+                          disabled={isUserMaster}
+                          onValueChange={(v) => handleUpdateRole(u.id, v as Role)}
+                        >
+                          <SelectTrigger className="h-8 w-36 text-xs">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="admin">Administrador</SelectItem>
+                            <SelectItem value="bpo">Operador BPO</SelectItem>
+                            <SelectItem value="cliente">Cliente</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        <Badge
+                          variant="outline"
+                          className={`text-[10px] ${
+                            u.status === "ativo"
+                              ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/30"
+                              : u.status === "pendente"
+                              ? "bg-amber-500/10 text-amber-600 border-amber-500/30"
+                              : "bg-destructive/10 text-destructive border-destructive/30"
+                          }`}
+                        >
+                          {u.status === "ativo" ? "Ativo" : u.status === "pendente" ? "Pendente" : "Bloqueado"}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3 text-right space-x-1">
+                        {!isUserMaster ? (
+                          <Button
+                            size="sm"
+                            variant={u.status === "ativo" ? "outline" : "default"}
+                            className="h-8 text-xs"
+                            onClick={() => handleToggleStatus(u.id)}
+                          >
+                            {u.status === "ativo" ? "Bloquear" : "Aprovar / Ativar"}
+                          </Button>
+                        ) : (
+                          <span className="text-xs text-muted-foreground italic">Protegido</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </TabsContent>
+
+        {/* ABA 2: LIBERAÇÃO DE CLIENTES POR OPERADOR */}
+        <TabsContent value="clientes">
+          <ClientAccessPanel />
         </TabsContent>
       </Tabs>
     </AppShell>
