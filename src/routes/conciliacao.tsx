@@ -5,11 +5,14 @@ import {
   ArrowUpRight,
   CheckCheck,
   ClipboardPaste,
+  Download,
+  FileCode2,
+  FileSpreadsheet,
+  FileUp,
   Filter,
   Plus,
   RefreshCw,
   Search,
-  SlidersHorizontal,
   Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -29,7 +32,7 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useActiveClient } from "@/context/client-context";
-import { bankLines as mockBankLines, entries as mockEntries } from "@/lib/mock-data";
+import { bankLines as mockBankLines } from "@/lib/mock-data";
 import { brl, dateBR } from "@/lib/format";
 
 export const Route = createFileRoute("/conciliacao")({
@@ -42,17 +45,22 @@ export function ConciliacaoPage() {
   const [selectedId, setSelectedId] = useState<string | null>(bankLines[0]?.id || null);
   const [search, setSearch] = useState("");
   const [pasteText, setPasteText] = useState("");
-  const [pasteOpen, setPasteOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   // Formulário in-line de criação rápida
   const [quickCategory, setQuickCategory] = useState("Utilidades");
   const [quickCounterparty, setQuickCounterparty] = useState("");
   const [quickCostCenter, setQuickCostCenter] = useState("Geral");
 
-  const selectedLine = useMemo(() => bankLines.find((b) => b.id === selectedId), [bankLines, selectedId]);
+  const selectedLine = useMemo(
+    () => bankLines.find((b) => b.id === selectedId),
+    [bankLines, selectedId]
+  );
 
   const filteredLines = useMemo(() => {
-    return bankLines.filter((b) => b.description.toLowerCase().includes(search.toLowerCase()));
+    return bankLines.filter((b) =>
+      b.description.toLowerCase().includes(search.toLowerCase())
+    );
   }, [bankLines, search]);
 
   const handleReconcileMatch = (lineId: string) => {
@@ -64,94 +72,192 @@ export function ConciliacaoPage() {
 
   const handleQuickCreateAndReconcile = () => {
     if (!selectedLine) return;
-    toast.success(`Lançamento criado e conciliado em "${quickCategory}"!`);
+    toast.success(`Lançamento cadastrado e conciliado em "${quickCategory}"!`);
     handleReconcileMatch(selectedLine.id);
   };
 
   const handleInternalTransfer = () => {
     if (!selectedLine) return;
-    toast.success("Conciliado como Transferência entre Contas!");
+    toast.success("Conciliado como Transferência Própria entre Contas!");
     handleReconcileMatch(selectedLine.id);
   };
 
   const handleAutoReconcileAll = () => {
     const count = bankLines.filter((b) => b.suggestion || b.kind === "rule").length;
     if (count === 0) {
-      toast.info("Nenhuma correspondência exata ou regra pronta encontrada.");
+      toast.info("Nenhuma correspondência exata encontrada para auto-conciliação.");
       return;
     }
     setBankLines((prev) => prev.filter((b) => !b.suggestion && b.kind !== "rule"));
-    toast.success(`${count} transações foram auto-conciliadas!`);
+    toast.success(`${count} lançamentos foram conciliados automaticamente!`);
   };
 
-  const handlePasteImport = () => {
-    const lines = pasteText
-      .split("\n")
-      .map((l) => l.trim())
-      .filter(Boolean);
+  // PARSER DE ARQUIVOS (OFX, CSV E TXT)
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
 
-    if (!lines.length) {
-      toast.error("Cole ao menos uma linha de extrato.");
-      return;
-    }
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const content = event.target?.result as string;
+      if (!content) return;
 
-    const newItems = lines.map((line, idx) => {
-      const parts = line.includes(";") ? line.split(";") : line.split("\t");
-      const date = parts[0]?.trim() || new Date().toISOString().slice(0, 10);
-      const desc = parts?.trim() || "Lançamento de Extrato";
-      const valStr = (parts || "0").replace("R$", "").replace(/\./g, "").replace(",", ".").trim();
-      const amount = Number(valStr) || 0;
+      const isOfx = file.name.toLowerCase().endsWith(".ofx") || content.includes("<OFX>");
+      const parsedItems = isOfx ? parseOfxContent(content) : parseCsvContent(content);
+
+      if (parsedItems.length === 0) {
+        toast.error("Nenhuma transação válida encontrada no arquivo.");
+        return;
+      }
+
+      setBankLines((prev) => [...parsedItems, ...prev]);
+      toast.success(`${parsedItems.length} transações importadas do arquivo "${file.name}"!`);
+      setImportOpen(false);
+      setSelectedId(parsedItems[0]?.id || null);
+    };
+
+    reader.readAsText(file, "ISO-8859-1");
+  };
+
+  const parseOfxContent = (text: string) => {
+    const chunks = text.split(/<STMTTRN>/i).slice(1);
+    return chunks.map((chunk, idx) => {
+      const getTag = (tag: string) => {
+        const match = chunk.match(new RegExp(`<${tag}>([^<\\r\\n]*)`, "i"));
+        return match?.?.trim() ?? "";
+      };
+
+      const dtPosted = getTag("DTPOSTED");
+      const year = dtPosted.slice(0, 4);
+      const month = dtPosted.slice(4, 6);
+      const day = dtPosted.slice(6, 8);
+      const formattedDate = year && month && day ? `${year}-${month}-${day}` : new Date().toISOString().slice(0, 10);
+
+      const rawAmount = getTag("TRNAMT").replace(",", ".");
+      const memo = getTag("MEMO") || getTag("NAME") || "Transação Bancária";
 
       return {
-        id: `paste-${Date.now()}-${idx}`,
+        id: `ofx-${Date.now()}-${idx}`,
         clientId: client.id,
-        date: date.includes("/") ? date.split("/").reverse().join("-") : date,
-        description: desc,
-        amount,
+        date: formattedDate,
+        description: memo.replace(/\s+/g, " "),
+        amount: Number(rawAmount) || 0,
         kind: "manual" as const,
       };
     });
+  };
 
-    setBankLines((prev) => [...newItems, ...prev]);
-    toast.success(`${newItems.length} linhas de extrato importadas com sucesso!`);
-    setPasteText("");
-    setPasteOpen(false);
-    setSelectedId(newItems[0]?.id || null);
+  const parseCsvContent = (text: string) => {
+    const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+    const startIndex = lines[0]?.toLowerCase().includes("data") || lines[0]?.toLowerCase().includes("valor") ? 1 : 0;
+
+    return lines.slice(startIndex).map((line, idx) => {
+      const parts = line.includes(";") ? line.split(";") : line.split(",");
+      const dateRaw = parts[0]?.trim() || "";
+      const desc = parts?.trim() || "Lançamento de Extrato";
+      const valStr = (parts || parts || "0").replace("R$", "").replace(/\./g, "").replace(",", ".").trim();
+
+      const formattedDate = dateRaw.includes("/")
+        ? dateRaw.split("/").reverse().join("-")
+        : dateRaw || new Date().toISOString().slice(0, 10);
+
+      return {
+        id: `csv-${Date.now()}-${idx}`,
+        clientId: client.id,
+        date: formattedDate,
+        description: desc,
+        amount: Number(valStr) || 0,
+        kind: "manual" as const,
+      };
+    });
+  };
+
+  const downloadTemplateCsv = () => {
+    const csvContent =
+      "Data;Descrição;Favorecido;Categoria;Valor;Tipo;Status\n" +
+      "10/08/2026;Honorários BPO Financeiro;Carvalho Silva Advocacia;Receita Operacional;1800,00;Receber;Aberto\n" +
+      "15/08/2026;Conta de Energia;Energisa Tocantins;Utilidades;-300,00;Pagar;Aberto\n" +
+      "21/08/2026;Internet Fibra;Pronto Fibra Ltda;Comunicação;-119,90;Pagar;Aberto";
+
+    const blob = new Blob(["\uFEFF" + csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "Modelo_Planilha_Importacao_BPO.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    toast.success("Download do modelo de planilha iniciado!");
   };
 
   return (
     <AppShell
-      title="Conciliação Bancária Inteligente"
-      subtitle={`Extratos e correspondência financeira · ${client.name}`}
+      title="Conciliação Bancária & Importador Universal"
+      subtitle={`Importação de OFX, Planilhas e Extratos · Cliente: ${client.name}`}
       actions={
-        <div className="flex items-center gap-2">
-          <Dialog open={pasteOpen} onOpenChange={setPasteOpen}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onClick={downloadTemplateCsv}>
+            <Download className="size-4" /> Baixar Planilha Modelo (.csv)
+          </Button>
+
+          <Dialog open={importOpen} onOpenChange={setImportOpen}>
             <DialogTrigger asChild>
               <Button variant="outline">
-                <ClipboardPaste className="size-4" /> Colar Extrato (Paste Zone)
+                <FileUp className="size-4" /> Importar Extrato (OFX / CSV / Colar)
               </Button>
             </DialogTrigger>
             <DialogContent className="sm:max-w-lg">
               <DialogHeader>
-                <DialogTitle>Colar Linhas de Extrato (Excel / CSV)</DialogTitle>
+                <DialogTitle>Importador Universal de Extratos</DialogTitle>
                 <DialogDescription>
-                  Cole as linhas do seu extrato bancário no formato: <code>data;descrição;valor</code> (ou copiadas
-                  direto do Excel).
+                  Selecione um arquivo <strong>.OFX</strong>, <strong>.CSV</strong> ou cole os lançamentos do Excel.
                 </DialogDescription>
               </DialogHeader>
-              <div className="py-2">
-                <Textarea
-                  placeholder={`10/08/2026;Pix Recebido - Honorarios;1800,00\n15/08/2026;Energisa Tocantins;-150,00`}
-                  rows={8}
-                  value={pasteText}
-                  onChange={(e) => setPasteText(e.target.value)}
-                />
+              <div className="space-y-4 py-3">
+                {/* Upload de Arquivo */}
+                <div className="rounded-lg border-2 border-dashed border-border p-6 text-center hover:bg-secondary/40 transition-colors">
+                  <FileCode2 className="mx-auto size-8 text-primary mb-2" />
+                  <Label htmlFor="extrato-file" className="cursor-pointer font-medium text-sm text-primary hover:underline">
+                    Clique aqui para selecionar arquivo (.OFX, .CSV, .TXT)
+                  </Label>
+                  <p className="text-xs text-muted-foreground mt-1">Aceita arquivos bancários de qualquer instituição (Inter, Nubank, Mercado Pago, BB, Sicredi)</p>
+                  <input
+                    id="extrato-file"
+                    type="file"
+                    accept=".ofx,.csv,.txt"
+                    className="hidden"
+                    onChange={handleFileUpload}
+                  />
+                </div>
+
+                {/* Paste Zone */}
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold">Ou cole linhas copiadas do Excel (Paste Zone):</Label>
+                  <Textarea
+                    placeholder={`10/08/2026;Pix Recebido - Honorários;1800,00\n15/08/2026;Energisa Tocantins;-150,00`}
+                    rows={4}
+                    value={pasteText}
+                    onChange={(e) => setPasteText(e.target.value)}
+                  />
+                </div>
               </div>
               <DialogFooter>
-                <Button variant="outline" onClick={() => setPasteOpen(false)}>
-                  Cancelar
+                <Button variant="outline" onClick={() => setImportOpen(false)}>Cancelar</Button>
+                <Button
+                  onClick={() => {
+                    const parsed = parseCsvContent(pasteText);
+                    if (parsed.length) {
+                      setBankLines((prev) => [...parsed, ...prev]);
+                      toast.success(`${parsed.length} linhas coladas com sucesso!`);
+                      setImportOpen(false);
+                      setPasteText("");
+                    } else {
+                      toast.error("Cole ao menos uma linha válida.");
+                    }
+                  }}
+                >
+                  Processar Linhas Coladas
                 </Button>
-                <Button onClick={handlePasteImport}>Processar Linhas</Button>
               </DialogFooter>
             </DialogContent>
           </Dialog>
