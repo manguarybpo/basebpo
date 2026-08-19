@@ -13,6 +13,7 @@ import {
   FileSignature,
   FileSpreadsheet,
   GaugeCircle,
+  KanbanSquare,
   Landmark,
   Layers,
   LayoutDashboard,
@@ -75,13 +76,12 @@ export function AppShell({
   const { user, can } = useSession();
   const { theme, toggleTheme } = useTheme();
   const { loading: authLoading, session, signOut, fullName, isMaster, user: authUser } = useAuth();
-  const accountEmail = authUser?.email ?? "";
   const navigate = useNavigate();
 
   // Controle dos grupos abertos/fechados no Accordion
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     operacional: true,
-    documentos: false,
+    documentos: true,
     analise: true,
     cadastros: false,
     admin: false,
@@ -107,10 +107,12 @@ export function AppShell({
       items: [
         { to: "/", label: "Painel Principal", icon: LayoutDashboard, module: "cockpit" },
         { to: "/painel", label: "Cockpit do Operador", icon: GaugeCircle, module: "painel" },
+        { to: "/portal", label: "Portal do Cliente", icon: ShieldCheck, module: "portal" },
         { to: "/lancamentos", label: "Lançamentos", icon: ArrowLeftRight, module: "lancamentos" },
         { to: "/conciliacao", label: "Conciliação", icon: Landmark, module: "conciliacao" },
         { to: "/safras", label: "Safras & Glebas", icon: Sprout, module: "safras", segments: ["agro"] },
         { to: "/calendario", label: "Agenda Financeira", icon: CalendarDays, module: "calendario" },
+        { to: "/agenda", label: "Agenda do Operador", icon: KanbanSquare, module: "agenda" },
       ],
     },
     {
@@ -173,7 +175,7 @@ export function AppShell({
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      {/* SIDEBAR LATERAL COM DESIGN PREMIUM */}
+      {/* SIDEBAR LATERAL */}
       <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-sidebar-border bg-sidebar lg:flex z-30 shadow-sm">
         {/* Topo / Logo */}
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-sidebar-border px-5">
@@ -193,7 +195,7 @@ export function AppShell({
           ) : null}
         </div>
 
-        {/* NAVEGAÇÃO EM GRUPOS ALINHADOS */}
+        {/* NAVEGAÇÃO EM GRUPOS RETRÁTEIS */}
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-2.5">
           {navGroups.map((group) => {
             if (group.id === "admin" && !isMaster) return null;
@@ -211,7 +213,6 @@ export function AppShell({
 
             return (
               <div key={group.id} className="space-y-1">
-                {/* BOTÃO DO GRUPO / ACCORDION HEADER */}
                 <button
                   type="button"
                   onClick={() => toggleGroup(group.id)}
@@ -228,7 +229,6 @@ export function AppShell({
                   )}
                 </button>
 
-                {/* ITENS DO SUBMENU */}
                 {isOpen && (
                   <div className="space-y-0.5 pl-2 border-l border-sidebar-border/60 ml-3 py-0.5">
                     {filteredItems.map((item) => {
@@ -258,7 +258,7 @@ export function AppShell({
           })}
         </nav>
 
-        {/* RODAPÉ DA SIDEBAR: CLIENTE ATIVO */}
+        {/* RODAPÉ DA SIDEBAR */}
         <div className="border-t border-sidebar-border p-3">
           <div className="rounded-lg border border-sidebar-border bg-sidebar-accent/30 p-2.5 space-y-1">
             <div className="flex items-center justify-between">
@@ -278,28 +278,24 @@ export function AppShell({
       <div className="lg:pl-64 flex flex-col flex-1">
         {/* HEADER SUPERIOR COMPACTO */}
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-border bg-background/85 px-6 backdrop-blur-md">
-          {/* Seletor do Cliente Ativo */}
           <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2">
-              <Select value={client.id} onValueChange={setClientId}>
-                <SelectTrigger className="h-10 min-w-[16rem] border-border bg-background font-medium text-xs sm:text-sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {clients.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      <div className="flex items-center justify-between gap-4">
-                        <span className="font-medium">{c.name}</span>
-                        <span className="text-[11px] text-muted-foreground">({c.city})</span>
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            <Select value={client.id} onValueChange={setClientId}>
+              <SelectTrigger className="h-10 min-w-[16rem] border-border bg-background font-medium text-xs sm:text-sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {clients.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    <div className="flex items-center justify-between gap-4">
+                      <span className="font-medium">{c.name}</span>
+                      <span className="text-[11px] text-muted-foreground">({c.city})</span>
+                    </div>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
-          {/* Ações Rápidas e Usuário */}
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -327,7 +323,7 @@ export function AppShell({
           </div>
         </header>
 
-        {/* CONTEÚDO PRINCIPAL DA PÁGINA */}
+        {/* CONTEÚDO PRINCIPAL */}
         <main className="flex-1 p-6 space-y-6">
           {(title || actions) && (
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
