@@ -81,7 +81,7 @@ export async function createClient(input: NewClient) {
         client_id: input.id,
       });
     } catch {
-      // Ignora caso já possua acesso global
+      // Ignora se já possui acesso global
     }
   }
 
