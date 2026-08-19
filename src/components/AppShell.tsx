@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   Barcode,
   Boxes,
+  Building2,
   CalendarDays,
   ChevronDown,
   ChevronRight,
@@ -23,6 +24,7 @@ import {
   Lock,
   LogOut,
   Moon,
+  Package,
   ReceiptText,
   Repeat,
   ShieldAlert,
@@ -37,8 +39,6 @@ import {
   Users,
 } from "lucide-react";
 import { useActiveClient } from "@/context/client-context";
-import { commodities } from "@/lib/mock-data";
-import { num } from "@/lib/format";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -84,6 +84,7 @@ export function AppShell({
 
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     operacional: true,
+    patrimonio: true,
     documentos: false,
     analise: true,
     cadastros: false,
@@ -102,7 +103,6 @@ export function AppShell({
   const currentModule = moduleByPath[pathname];
   const allowed = !currentModule || can(currentModule);
 
-  // VERIFICAÇÃO DE USUÁRIO PENDENTE OU BLOQUEADO
   const userEmail = (authUser?.email || "").toLowerCase().trim();
   const isMasterUser = isMaster || MASTER_EMAILS.includes(userEmail);
   const isBlockedOrPending = !isMasterUser && (role === ("pendente" as any) || role === ("bloqueado" as any));
@@ -115,7 +115,6 @@ export function AppShell({
     );
   }
 
-  // TELA DE BLOQUEIO PARA USUÁRIOS AGUARDANDO LIBERAÇÃO
   if (isBlockedOrPending) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-slate-950 px-4 text-center text-slate-100">
@@ -126,11 +125,8 @@ export function AppShell({
           <div className="space-y-2">
             <h1 className="text-xl font-bold font-display text-white">Acesso Aguardando Liberação</h1>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Sua conta com o e-mail <strong className="text-white font-mono">{userEmail}</strong> foi registrada, mas
-              ainda não possui permissão ativa de operador ou cliente.
-            </p>
-            <p className="text-xs text-amber-400 font-medium pt-1">
-              Solicite a liberação ao Administrador Mestre da plataforma.
+              Sua conta com o e-mail <strong className="text-white font-mono">{userEmail}</strong> foi registrada e
+              aguarda liberação de permissões pelo Administrador Mestre.
             </p>
           </div>
           <Button
@@ -164,6 +160,12 @@ export function AppShell({
       ],
     },
     {
+      id: "patrimonio",
+      label: "Patrimônio & Ativos",
+      icon: Building2,
+      items: [{ to: "/imoveis", label: "Imóveis, Bens & Estoque", icon: Building2, module: "imoveis" }],
+    },
+    {
       id: "documentos",
       label: "Documentos",
       icon: ReceiptText,
@@ -191,7 +193,7 @@ export function AppShell({
       items: [
         { to: "/clientes", label: "Clientes & Produtores", icon: Users, module: "clientes" },
         { to: "/fornecedores", label: "Fornecedores", icon: Truck, module: "fornecedores" },
-        { to: "/categorias", label: "Categorias DRE", icon: Tags, module: "categorias" },
+        { to: "/categorias", label: "Plano de Contas DRE", icon: Tags, module: "categorias" },
         { to: "/centros-de-custo", label: "Centros de Custo", icon: Boxes, module: "centros" },
       ],
     },
