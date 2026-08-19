@@ -36,7 +36,6 @@ export function toClient(row: ClientRow): Client {
 
 export async function fetchClients(): Promise<Client[]> {
   const { data, error } = await supabase.from("clients").select("*").eq("active", true).order("name");
-
   if (error) throw error;
   return (data ?? []).map((r) => toClient(r as ClientRow));
 }
@@ -75,7 +74,6 @@ export async function createClient(input: NewClient) {
 
   if (error) throw error;
 
-  // Garante que o criador receba acesso imediato ao cliente criado
   if (userId) {
     try {
       await supabase.from("client_access").insert({
@@ -83,7 +81,7 @@ export async function createClient(input: NewClient) {
         client_id: input.id,
       });
     } catch {
-      // Ignora erro se já tiver acesso por ser admin
+      // Ignora caso já possua acesso global
     }
   }
 
@@ -100,7 +98,7 @@ export function slugify(value: string) {
     .slice(0, 40);
 }
 
-/* ---------- Acesso e Usuários ---------- */
+/* ---------- Acesso por Cliente ---------- */
 
 export type AccessUser = { id: string; name: string; email: string; role: string };
 
@@ -109,9 +107,7 @@ export async function fetchUsersWithRoles(): Promise<AccessUser[]> {
     supabase.from("profiles").select("id, full_name, email").order("full_name"),
     supabase.from("user_roles").select("user_id, role"),
   ]);
-
   const roleById = new Map((roles ?? []).map((r) => [r.user_id, r.role as string]));
-
   return (profiles ?? []).map((p) => ({
     id: p.id,
     name: p.full_name || p.email || "Usuário",
@@ -136,7 +132,7 @@ export async function revokeAccess(userId: string, clientId: string) {
   if (error) throw error;
 }
 
-/* ---------- Obrigações e Documentos ---------- */
+/* ---------- Obrigações Financeiras ---------- */
 
 type ObligationRow = {
   id: string;
@@ -191,7 +187,123 @@ export async function insertObligation(o: Omit<Obligation, "id">): Promise<Oblig
     })
     .select()
     .single();
-
   if (error) throw error;
   return toObligation(data as ObligationRow);
+}
+
+export async function updateObligation(
+  id: string,
+  patch: { status?: string; docs?: ObligationDoc[]; visible_to_client?: boolean },
+) {
+  const { error } = await supabase.from("obligations").update(patch).eq("id", id);
+  if (error) throw error;
+}
+
+/* ---------- Documentos lidos por IA ---------- */
+
+export type StoredDoc = {
+  id: string;
+  clientId: string;
+  arquivo: string;
+  tipo: string;
+  emissor: string;
+  documento: string;
+  valor: number;
+  vencimento: string;
+  competencia: string;
+  categoria: string;
+  linhaDigitavel: string;
+  resumo: string;
+  confianca: number;
+  enviado: boolean;
+};
+
+type DocRow = {
+  id: string;
+  client_id: string;
+  arquivo: string;
+  tipo: string;
+  emissor: string;
+  documento: string;
+  valor: number;
+  vencimento: string | null;
+  competencia: string;
+  categoria: string;
+  linha_digitavel: string;
+  resumo: string;
+  confianca: number;
+  enviado: boolean;
+};
+
+function toDoc(row: DocRow): StoredDoc {
+  return {
+    id: row.id,
+    clientId: row.client_id,
+    arquivo: row.arquivo,
+    tipo: row.tipo,
+    emissor: row.emissor,
+    documento: row.documento,
+    valor: Number(row.valor || 0),
+    vencimento: row.vencimento ?? "",
+    competencia: row.competencia,
+    categoria: row.categoria,
+    linhaDigitavel: row.linha_digitavel,
+    resumo: row.resumo,
+    confianca: Number(row.confianca || 0),
+    enviado: row.enviado,
+  };
+}
+
+export async function fetchDocs(clientId: string): Promise<StoredDoc[]> {
+  const { data, error } = await supabase
+    .from("documents")
+    .select("*")
+    .eq("client_id", clientId)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((r) => toDoc(r as DocRow));
+}
+
+export async function insertDoc(
+  clientId: string,
+  userId: string,
+  d: Omit<StoredDoc, "id" | "clientId" | "enviado">,
+): Promise<StoredDoc> {
+  const { data, error } = await supabase
+    .from("documents")
+    .insert({
+      client_id: clientId,
+      created_by: userId,
+      arquivo: d.arquivo,
+      tipo: d.tipo,
+      emissor: d.emissor,
+      documento: d.documento,
+      valor: d.valor,
+      vencimento: d.vencimento || null,
+      competencia: d.competencia,
+      categoria: d.categoria,
+      linha_digitavel: d.linhaDigitavel,
+      resumo: d.resumo,
+      confianca: d.confianca,
+    })
+    .select()
+    .single();
+  if (error) throw error;
+  return toDoc(data as DocRow);
+}
+
+export async function markDocSent(id: string) {
+  const { error } = await supabase.from("documents").update({ enviado: true }).eq("id", id);
+  if (error) throw error;
+}
+
+export async function fetchDocsForClients(clientIds: string[]): Promise<StoredDoc[]> {
+  if (clientIds.length === 0) return [];
+  const { data, error } = await supabase
+    .from("documents")
+    .select("*")
+    .in("client_id", clientIds)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((r) => toDoc(r as DocRow));
 }
