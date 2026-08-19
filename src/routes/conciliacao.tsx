@@ -36,6 +36,15 @@ import { bankLines as mockBankLines } from "@/lib/mock-data";
 import { brl, dateBR } from "@/lib/format";
 
 export const Route = createFileRoute("/conciliacao")({
+  head: () => ({
+    meta: [
+      { title: "Conciliação Bancária — BPO Flow" },
+      {
+        name: "description",
+        content: "Conciliação bancária multi-banco com suporte a OFX, CSV e criação rápida.",
+      },
+    ],
+  }),
   component: ConciliacaoPage,
 });
 
@@ -52,15 +61,10 @@ export function ConciliacaoPage() {
   const [quickCounterparty, setQuickCounterparty] = useState("");
   const [quickCostCenter, setQuickCostCenter] = useState("Geral");
 
-  const selectedLine = useMemo(
-    () => bankLines.find((b) => b.id === selectedId),
-    [bankLines, selectedId]
-  );
+  const selectedLine = useMemo(() => bankLines.find((b) => b.id === selectedId), [bankLines, selectedId]);
 
   const filteredLines = useMemo(() => {
-    return bankLines.filter((b) =>
-      b.description.toLowerCase().includes(search.toLowerCase())
-    );
+    return bankLines.filter((b) => b.description.toLowerCase().includes(search.toLowerCase()));
   }, [bankLines, search]);
 
   const handleReconcileMatch = (lineId: string) => {
@@ -124,7 +128,7 @@ export function ConciliacaoPage() {
     return chunks.map((chunk, idx) => {
       const getTag = (tag: string) => {
         const match = chunk.match(new RegExp(`<${tag}>([^<\\r\\n]*)`, "i"));
-        return match?.?.trim() ?? "";
+        return match && match ? match.trim() : "";
       };
 
       const dtPosted = getTag("DTPOSTED");
@@ -148,14 +152,17 @@ export function ConciliacaoPage() {
   };
 
   const parseCsvContent = (text: string) => {
-    const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+    const lines = text
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
     const startIndex = lines[0]?.toLowerCase().includes("data") || lines[0]?.toLowerCase().includes("valor") ? 1 : 0;
 
     return lines.slice(startIndex).map((line, idx) => {
       const parts = line.includes(";") ? line.split(";") : line.split(",");
       const dateRaw = parts[0]?.trim() || "";
       const desc = parts?.trim() || "Lançamento de Extrato";
-      const valStr = (parts || parts || "0").replace("R$", "").replace(/\./g, "").replace(",", ".").trim();
+      const valStr = (parts || parts || parts[0] || "0").replace("R$", "").replace(/\./g, "").replace(",", ".").trim();
 
       const formattedDate = dateRaw.includes("/")
         ? dateRaw.split("/").reverse().join("-")
@@ -187,7 +194,7 @@ export function ConciliacaoPage() {
     document.body.appendChild(a);
     a.click();
     a.remove();
-    toast.success("Download do modelo de planilha iniciado!");
+    toast.success("Download da planilha modelo iniciado!");
   };
 
   return (
@@ -217,10 +224,15 @@ export function ConciliacaoPage() {
                 {/* Upload de Arquivo */}
                 <div className="rounded-lg border-2 border-dashed border-border p-6 text-center hover:bg-secondary/40 transition-colors">
                   <FileCode2 className="mx-auto size-8 text-primary mb-2" />
-                  <Label htmlFor="extrato-file" className="cursor-pointer font-medium text-sm text-primary hover:underline">
+                  <Label
+                    htmlFor="extrato-file"
+                    className="cursor-pointer font-medium text-sm text-primary hover:underline"
+                  >
                     Clique aqui para selecionar arquivo (.OFX, .CSV, .TXT)
                   </Label>
-                  <p className="text-xs text-muted-foreground mt-1">Aceita arquivos bancários de qualquer instituição (Inter, Nubank, Mercado Pago, BB, Sicredi)</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Aceita arquivos bancários de qualquer instituição (Inter, Nubank, Mercado Pago, BB, Sicredi)
+                  </p>
                   <input
                     id="extrato-file"
                     type="file"
@@ -242,7 +254,9 @@ export function ConciliacaoPage() {
                 </div>
               </div>
               <DialogFooter>
-                <Button variant="outline" onClick={() => setImportOpen(false)}>Cancelar</Button>
+                <Button variant="outline" onClick={() => setImportOpen(false)}>
+                  Cancelar
+                </Button>
                 <Button
                   onClick={() => {
                     const parsed = parseCsvContent(pasteText);
