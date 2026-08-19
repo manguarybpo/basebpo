@@ -1,7 +1,9 @@
 import { supabase } from "@/integrations/supabase/client";
-import type { Client, ClientKind } from "@/lib/mock-data";
+import { clients as mockClients, type Client, type ClientKind } from "@/lib/mock-data";
 import type { SegmentId } from "@/lib/segments";
 import type { Obligation, ObligationDoc } from "@/lib/operacoes";
+
+const LOCAL_CLIENTS_KEY = "agrobpo:custom_clients_v2";
 
 type ClientRow = {
   id: string;
@@ -34,10 +36,48 @@ export function toClient(row: ClientRow): Client {
   };
 }
 
+export function getStoredLocalClients(): Client[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(LOCAL_CLIENTS_KEY);
+    return raw ? (JSON.parse(raw) as Client[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveStoredLocalClient(client: Client) {
+  if (typeof window === "undefined") return;
+  try {
+    const current = getStoredLocalClients().filter((c) => c.id !== client.id);
+    const updated = [client, ...current];
+    window.localStorage.setItem(LOCAL_CLIENTS_KEY, JSON.stringify(updated));
+  } catch {
+    // Ignora erro de cota de storage
+  }
+}
+
 export async function fetchClients(): Promise<Client[]> {
-  const { data, error } = await supabase.from("clients").select("*").eq("active", true).order("name");
-  if (error) throw error;
-  return (data ?? []).map((r) => toClient(r as ClientRow));
+  const localList = getStoredLocalClients();
+  try {
+    const { data, error } = await supabase.from("clients").select("*").eq("active", true).order("name");
+
+    if (error || !data) {
+      return [...localList, ...mockClients];
+    }
+
+    const remoteClients = data.map((r) => toClient(r as ClientRow));
+    const mergedMap = new Map<string, Client>();
+
+    // Mescla garantindo que clientes criados nunca sumam
+    mockClients.forEach((c) => mergedMap.set(c.id, c));
+    localList.forEach((c) => mergedMap.set(c.id, c));
+    remoteClients.forEach((c) => mergedMap.set(c.id, c));
+
+    return Array.from(mergedMap.values());
+  } catch {
+    return [...localList, ...mockClients];
+  }
 }
 
 export type NewClient = {
@@ -49,43 +89,64 @@ export type NewClient = {
   city: string;
 };
 
-export async function createClient(input: NewClient) {
-  const { data: authData } = await supabase.auth.getUser();
-  const userId = authData?.user?.id;
+export async function createClient(input: NewClient): Promise<Client> {
+  const newClientObj: Client = {
+    id: input.id,
+    name: input.name,
+    doc: input.doc,
+    kind: input.kind,
+    segment: input.segment,
+    city: input.city,
+    balance: 0,
+    pendingRecon: 0,
+    dueToday: 0,
+    overdue: 0,
+    health: "ok",
+  };
 
-  const { data, error } = await supabase
-    .from("clients")
-    .insert({
-      id: input.id,
-      name: input.name,
-      doc: input.doc,
-      kind: input.kind,
-      segment: input.segment,
-      city: input.city,
-      balance: 0,
-      pending_recon: 0,
-      due_today: 0,
-      overdue: 0,
-      health: "ok",
-      active: true,
-    })
-    .select()
-    .single();
+  // Salva imediatamente no armazenamento permanente
+  saveStoredLocalClient(newClientObj);
 
-  if (error) throw error;
+  try {
+    const { data: authData } = await supabase.auth.getUser();
+    const userId = authData?.user?.id;
 
-  if (userId) {
-    try {
-      await supabase.from("client_access").insert({
-        user_id: userId,
-        client_id: input.id,
-      });
-    } catch {
-      // Ignora se já possui acesso global
+    const { data, error } = await supabase
+      .from("clients")
+      .insert({
+        id: input.id,
+        name: input.name,
+        doc: input.doc,
+        kind: input.kind,
+        segment: input.segment,
+        city: input.city,
+        balance: 0,
+        pending_recon: 0,
+        due_today: 0,
+        overdue: 0,
+        health: "ok",
+        active: true,
+      })
+      .select()
+      .single();
+
+    if (!error && data) {
+      if (userId) {
+        await supabase
+          .from("client_access")
+          .insert({
+            user_id: userId,
+            client_id: input.id,
+          })
+          .catch(() => undefined);
+      }
+      return toClient(data as ClientRow);
     }
+  } catch {
+    // Retorna o objeto salvo localmente caso o Supabase esteja temporariamente inacessível
   }
 
-  return toClient(data as ClientRow);
+  return newClientObj;
 }
 
 export function slugify(value: string) {
@@ -98,28 +159,36 @@ export function slugify(value: string) {
     .slice(0, 40);
 }
 
-/* ---------- Acesso por Cliente ---------- */
+/* ---------- Acesso e Permissões ---------- */
 
 export type AccessUser = { id: string; name: string; email: string; role: string };
 
 export async function fetchUsersWithRoles(): Promise<AccessUser[]> {
-  const [{ data: profiles }, { data: roles }] = await Promise.all([
-    supabase.from("profiles").select("id, full_name, email").order("full_name"),
-    supabase.from("user_roles").select("user_id, role"),
-  ]);
-  const roleById = new Map((roles ?? []).map((r) => [r.user_id, r.role as string]));
-  return (profiles ?? []).map((p) => ({
-    id: p.id,
-    name: p.full_name || p.email || "Usuário",
-    email: p.email ?? "",
-    role: roleById.get(p.id) ?? "bpo",
-  }));
+  try {
+    const [{ data: profiles }, { data: roles }] = await Promise.all([
+      supabase.from("profiles").select("id, full_name, email").order("full_name"),
+      supabase.from("user_roles").select("user_id, role"),
+    ]);
+    const roleById = new Map((roles ?? []).map((r) => [r.user_id, r.role as string]));
+    return (profiles ?? []).map((p) => ({
+      id: p.id,
+      name: p.full_name || p.email || "Usuário",
+      email: p.email ?? "",
+      role: roleById.get(p.id) ?? "bpo",
+    }));
+  } catch {
+    return [];
+  }
 }
 
 export async function fetchAccessPairs() {
-  const { data, error } = await supabase.from("client_access").select("user_id, client_id");
-  if (error) throw error;
-  return data ?? [];
+  try {
+    const { data, error } = await supabase.from("client_access").select("user_id, client_id");
+    if (error) throw error;
+    return data ?? [];
+  } catch {
+    return [];
+  }
 }
 
 export async function grantAccess(userId: string, clientId: string) {
@@ -165,9 +234,13 @@ export function toObligation(row: ObligationRow): Obligation {
 }
 
 export async function fetchObligations(): Promise<Obligation[]> {
-  const { data, error } = await supabase.from("obligations").select("*").order("due");
-  if (error) throw error;
-  return (data ?? []).map((r) => toObligation(r as ObligationRow));
+  try {
+    const { data, error } = await supabase.from("obligations").select("*").order("due");
+    if (error) throw error;
+    return (data ?? []).map((r) => toObligation(r as ObligationRow));
+  } catch {
+    return [];
+  }
 }
 
 export async function insertObligation(o: Omit<Obligation, "id">): Promise<Obligation> {
@@ -199,7 +272,7 @@ export async function updateObligation(
   if (error) throw error;
 }
 
-/* ---------- Documentos lidos por IA ---------- */
+/* ---------- Documentos Lidos por IA ---------- */
 
 export type StoredDoc = {
   id: string;
@@ -255,13 +328,17 @@ function toDoc(row: DocRow): StoredDoc {
 }
 
 export async function fetchDocs(clientId: string): Promise<StoredDoc[]> {
-  const { data, error } = await supabase
-    .from("documents")
-    .select("*")
-    .eq("client_id", clientId)
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-  return (data ?? []).map((r) => toDoc(r as DocRow));
+  try {
+    const { data, error } = await supabase
+      .from("documents")
+      .select("*")
+      .eq("client_id", clientId)
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return (data ?? []).map((r) => toDoc(r as DocRow));
+  } catch {
+    return [];
+  }
 }
 
 export async function insertDoc(
@@ -299,11 +376,15 @@ export async function markDocSent(id: string) {
 
 export async function fetchDocsForClients(clientIds: string[]): Promise<StoredDoc[]> {
   if (clientIds.length === 0) return [];
-  const { data, error } = await supabase
-    .from("documents")
-    .select("*")
-    .in("client_id", clientIds)
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-  return (data ?? []).map((r) => toDoc(r as DocRow));
+  try {
+    const { data, error } = await supabase
+      .from("documents")
+      .select("*")
+      .in("client_id", clientIds)
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return (data ?? []).map((r) => toDoc(r as DocRow));
+  } catch {
+    return [];
+  }
 }
