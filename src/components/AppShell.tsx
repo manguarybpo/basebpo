@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronRight,
   ClipboardList,
+  Clock,
   FileBarChart,
   FileCheck2,
   FileSignature,
@@ -24,6 +25,7 @@ import {
   Moon,
   ReceiptText,
   Repeat,
+  ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -43,8 +45,9 @@ import { Button } from "@/components/ui/button";
 import { useSession } from "@/context/session-context";
 import { moduleByPath, roleLabel, type ModuleId } from "@/lib/roles";
 import { ClientPicker } from "@/components/ClientPicker";
+import { LogoIcon } from "@/components/LogoIcon";
 import { useTheme } from "@/context/theme-context";
-import { useAuth } from "@/context/auth-context";
+import { useAuth, MASTER_EMAILS } from "@/context/auth-context";
 
 type NavItem = {
   to: string;
@@ -76,13 +79,12 @@ export function AppShell({
   const { client, clients, setClientId, chosen, clearClient, segment } = useActiveClient();
   const { user, can } = useSession();
   const { theme, toggleTheme } = useTheme();
-  const { loading: authLoading, session, signOut, fullName, isMaster, user: authUser } = useAuth();
+  const { loading: authLoading, session, signOut, fullName, isMaster, user: authUser, role } = useAuth();
   const navigate = useNavigate();
 
-  // Controle dos grupos abertos/fechados no Accordion
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     operacional: true,
-    documentos: true,
+    documentos: false,
     analise: true,
     cadastros: false,
     admin: false,
@@ -99,6 +101,51 @@ export function AppShell({
   const pathname = useRouterState({ select: (st) => st.location.pathname });
   const currentModule = moduleByPath[pathname];
   const allowed = !currentModule || can(currentModule);
+
+  // VERIFICAÇÃO DE USUÁRIO PENDENTE OU BLOQUEADO
+  const userEmail = (authUser?.email || "").toLowerCase().trim();
+  const isMasterUser = isMaster || MASTER_EMAILS.includes(userEmail);
+  const isBlockedOrPending = !isMasterUser && (role === ("pendente" as any) || role === ("bloqueado" as any));
+
+  if (authLoading || !session) {
+    return (
+      <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground bg-background">
+        Carregando sua sessão…
+      </div>
+    );
+  }
+
+  // TELA DE BLOQUEIO PARA USUÁRIOS AGUARDANDO LIBERAÇÃO
+  if (isBlockedOrPending) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-950 px-4 text-center text-slate-100">
+        <div className="mx-auto max-w-md space-y-6 rounded-2xl border border-slate-800 bg-slate-900 p-8 shadow-2xl">
+          <div className="mx-auto flex size-16 items-center justify-center rounded-2xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
+            <Clock className="size-8 animate-pulse" />
+          </div>
+          <div className="space-y-2">
+            <h1 className="text-xl font-bold font-display text-white">Acesso Aguardando Liberação</h1>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Sua conta com o e-mail <strong className="text-white font-mono">{userEmail}</strong> foi registrada, mas
+              ainda não possui permissão ativa de operador ou cliente.
+            </p>
+            <p className="text-xs text-amber-400 font-medium pt-1">
+              Solicite a liberação ao Administrador Mestre da plataforma.
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            onClick={() => void signOut()}
+            className="w-full border-slate-800 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white gap-2 text-xs"
+          >
+            <LogOut className="size-4" /> Sair da Conta
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!chosen) return <ClientPicker />;
 
   const navGroups: NavGroup[] = [
     {
@@ -155,7 +202,7 @@ export function AppShell({
       items: [
         {
           to: "/permissoes",
-          label: "Permissões de Acesso",
+          label: "Gestão de Usuários & Acesso",
           icon: SlidersHorizontal,
           module: "permissoes",
           adminOnly: true,
@@ -164,26 +211,14 @@ export function AppShell({
     },
   ];
 
-  if (authLoading || !session) {
-    return (
-      <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">
-        Carregando sua sessão…
-      </div>
-    );
-  }
-
-  // Se nenhum cliente foi escolhido, renderiza a tela limpa de seleção
-  if (!chosen) return <ClientPicker />;
-
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      {/* SIDEBAR LATERAL COM ACCORDION */}
+      {/* SIDEBAR COM SÍMBOLO DA PLATAFORMA */}
       <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-sidebar-border bg-sidebar lg:flex z-30 shadow-sm">
-        {/* Topo / Logo */}
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-sidebar-border px-5">
-          <Link to="/" className="flex items-center gap-2.5">
-            <span className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground font-bold shadow-sm shadow-primary/20">
-              {client.segment === "agro" ? <Leaf className="size-5" /> : <Layers className="size-5" />}
+          <Link to="/" className="flex items-center gap-3">
+            <span className="flex size-9 items-center justify-center rounded-xl bg-slate-900 border border-slate-800 shadow-sm">
+              <LogoIcon variant="gold" size={22} />
             </span>
             <div className="leading-tight">
               <p className="font-display font-bold text-sm text-sidebar-foreground">BPO Flow</p>
@@ -192,12 +227,12 @@ export function AppShell({
           </Link>
           {isMaster ? (
             <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary text-[9px] px-1.5 py-0">
-              Admin
+              Master
             </Badge>
           ) : null}
         </div>
 
-        {/* NAVEGAÇÃO EM GRUPOS */}
+        {/* NAVEGAÇÃO EM GRUPOS RETRÁTEIS */}
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-2.5">
           {navGroups.map((group) => {
             if (group.id === "admin" && !isMaster) return null;
@@ -280,7 +315,6 @@ export function AppShell({
       <div className="lg:pl-64 flex flex-col flex-1">
         {/* HEADER SUPERIOR */}
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-border bg-background/85 px-6 backdrop-blur-md">
-          {/* Seletor do Cliente Ativo + Botão Trocar Cliente */}
           <div className="flex items-center gap-3">
             <Select value={client.id} onValueChange={setClientId}>
               <SelectTrigger className="h-10 min-w-[16rem] border-border bg-background font-medium text-xs sm:text-sm">
@@ -303,14 +337,13 @@ export function AppShell({
               size="sm"
               onClick={clearClient}
               className="h-10 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-              title="Voltar à tela de seleção de clientes"
+              title="Voltar à seleção de cliente"
             >
               <Repeat className="size-3.5" />
               <span className="hidden md:inline">Trocar Cliente</span>
             </Button>
           </div>
 
-          {/* Ações Rápidas e Usuário */}
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -323,7 +356,9 @@ export function AppShell({
 
             <div className="hidden sm:block text-right pr-1">
               <p className="text-xs font-semibold leading-none">{fullName || user.name}</p>
-              <p className="text-[10px] text-muted-foreground mt-0.5">{roleLabel[user.role]}</p>
+              <p className="text-[10px] text-muted-foreground mt-0.5">
+                {isMaster ? "Super Administrador" : roleLabel[user.role]}
+              </p>
             </div>
 
             <Button
@@ -338,7 +373,7 @@ export function AppShell({
           </div>
         </header>
 
-        {/* CONTEÚDO PRINCIPAL DA PÁGINA */}
+        {/* CONTEÚDO PRINCIPAL */}
         <main className="flex-1 p-6 space-y-6">
           {(title || actions) && (
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
