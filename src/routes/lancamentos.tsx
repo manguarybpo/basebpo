@@ -1,6 +1,17 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowDownLeft, ArrowUpRight, Calendar, Filter, Plus, Sprout, Tag } from "lucide-react";
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  CheckCircle2,
+  Clock,
+  Filter,
+  Paperclip,
+  Plus,
+  Search,
+  Sprout,
+  UploadCloud,
+} from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { Badge } from "@/components/ui/badge";
@@ -22,16 +33,36 @@ import { entries as initialEntries, commodities } from "@/lib/mock-data";
 import { brl, dateBR, maskCurrency, maskDate } from "@/lib/format";
 
 export const Route = createFileRoute("/lancamentos")({
+  head: () => ({
+    meta: [
+      { title: "Lançamentos Financeiros — BPO Flow" },
+      {
+        name: "description",
+        content: "Gestão de contas a pagar, receber e status de conciliação bancária.",
+      },
+    ],
+  }),
   component: LancamentosPage,
 });
 
 export function LancamentosPage() {
   const { client } = useActiveClient();
-  const [entries, setEntries] = useState(initialEntries.filter((e) => e.clientId === client.id));
-  const [filterType, setFilterType] = useState<"todos" | "pagar" | "receber">("todos");
+  const [entries, setEntries] = useState(
+    initialEntries
+      .filter((e) => e.clientId === client.id)
+      .map((e, idx) => ({
+        ...e,
+        // Garante coerência de conciliação
+        isReconciled: idx % 2 === 0,
+        reconciledAccount: idx % 2 === 0 ? "Banco Inter (C/C)" : undefined,
+      })),
+  );
+
+  const [filterType, setFilterType] = useState<"todos" | "conciliados" | "pendentes" | "pagar" | "receber">("todos");
+  const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
 
-  // Formulário de Novo Lançamento
+  // Form states
   const [desc, setDesc] = useState("");
   const [counterparty, setCounterparty] = useState("");
   const [category, setCategory] = useState("Insumos");
@@ -41,8 +72,10 @@ export function LancamentosPage() {
   const [isIndexed, setIsIndexed] = useState(false);
   const [selectedCommodity, setSelectedCommodity] = useState("soja");
   const [commodityQty, setCommodityQty] = useState<number>(100);
+  const [attachmentName, setAttachmentName] = useState<string>("");
+  const [isDragging, setIsDragging] = useState(false);
 
-  const activeQuote = commodities.find((c) => c.id === selectedCommodity)?.price || 130;
+  const activeQuote = commodities.find((c) => c.id === selectedCommodity)?.price || 132.4;
   const computedCommodityAmount = isIndexed ? commodityQty * activeQuote : 0;
 
   const handleSaveEntry = () => {
@@ -69,6 +102,8 @@ export function LancamentosPage() {
       due: rawDate.includes("/") ? rawDate.split("/").reverse().join("-") : new Date().toISOString().slice(0, 10),
       amount: finalAmount,
       status: "aberto" as const,
+      isReconciled: false,
+      attachment: attachmentName || undefined,
       ...(isIndexed ? { indexed: { commodity: selectedCommodity, qty: commodityQty } } : {}),
     };
 
@@ -78,18 +113,27 @@ export function LancamentosPage() {
     setDesc("");
     setRawAmount("");
     setCounterparty("");
+    setAttachmentName("");
     setIsIndexed(false);
   };
 
   const filtered = entries.filter((e) => {
-    if (filterType === "todos") return true;
-    return e.type === filterType;
+    const matchSearch =
+      e.description.toLowerCase().includes(search.toLowerCase()) ||
+      e.counterparty.toLowerCase().includes(search.toLowerCase());
+    if (!matchSearch) return false;
+
+    if (filterType === "conciliados") return e.isReconciled;
+    if (filterType === "pendentes") return !e.isReconciled;
+    if (filterType === "pagar") return e.type === "pagar";
+    if (filterType === "receber") return e.type === "receber";
+    return true;
   });
 
   return (
     <AppShell
       title="Lançamentos Financeiros"
-      subtitle={`Contas a pagar e a receber · ${client.name}`}
+      subtitle={`Controle de títulos e conciliação · Cliente: ${client.name}`}
       actions={
         <Dialog open={modalOpen} onOpenChange={setModalOpen}>
           <DialogTrigger asChild>
@@ -99,9 +143,9 @@ export function LancamentosPage() {
           </DialogTrigger>
           <DialogContent className="sm:max-w-lg">
             <DialogHeader>
-              <DialogTitle>Novo Título Financeiro</DialogTitle>
+              <DialogTitle>Cadastrar Lançamento Financeiro</DialogTitle>
               <DialogDescription>
-                Registre provisões ou títulos a pagar/receber com suporte a indexação agro.
+                Registre títulos a pagar/receber com suporte a anexo por arraste e cotações agro.
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-2">
@@ -141,7 +185,7 @@ export function LancamentosPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Data de Vencimento</Label>
+                  <Label>Vencimento</Label>
                   <Input
                     placeholder="DD/MM/AAAA"
                     value={rawDate}
@@ -150,7 +194,44 @@ export function LancamentosPage() {
                 </div>
               </div>
 
-              {/* BLINDAGEM AGRO: INDEXADOR DE COMMODITY */}
+              {/* ANEXO DE COMPROVANTE POR ARRASTE */}
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragging(true);
+                }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDragging(false);
+                  const file = e.dataTransfer.files[0];
+                  if (file) {
+                    setAttachmentName(file.name);
+                    toast.success(`Arquivo "${file.name}" anexado!`);
+                  }
+                }}
+                className={`rounded-lg border-2 border-dashed p-4 text-center transition-all ${
+                  isDragging ? "border-primary bg-primary/10" : "border-border hover:bg-secondary/30"
+                }`}
+              >
+                <UploadCloud className="mx-auto size-6 text-muted-foreground mb-1" />
+                <Label htmlFor="entry-file" className="cursor-pointer text-xs font-medium text-primary hover:underline">
+                  {attachmentName
+                    ? `Anexo: ${attachmentName}`
+                    : "Arraste ou clique para anexar boleto/NF (PDF, XML, Imagem)"}
+                </Label>
+                <input
+                  id="entry-file"
+                  type="file"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) setAttachmentName(f.name);
+                  }}
+                />
+              </div>
+
+              {/* INDEXADOR DE COMMODITIES */}
               <div className="rounded-lg border border-border bg-secondary/30 p-3.5 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
@@ -182,7 +263,7 @@ export function LancamentosPage() {
                       </Select>
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs">Quantidade Física (Sacas/Arrobas)</Label>
+                      <Label className="text-xs">Quantidade (Sacas/Arrobas)</Label>
                       <Input
                         type="number"
                         value={commodityQty}
@@ -190,7 +271,7 @@ export function LancamentosPage() {
                       />
                     </div>
                     <div className="col-span-2 rounded bg-background p-2 text-right text-xs">
-                      Valor Estimado em Reais:{" "}
+                      Valor Previsto em R$:{" "}
                       <strong className="text-sm font-bold text-primary">{brl(computedCommodityAmount)}</strong>
                     </div>
                   </div>
@@ -210,21 +291,38 @@ export function LancamentosPage() {
               <Button variant="outline" onClick={() => setModalOpen(false)}>
                 Cancelar
               </Button>
-              <Button onClick={handleSaveEntry}>Salvar Lançamento</Button>
+              <Button onClick={handleSaveEntry}>Salvar Título</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
       }
     >
       <div className="panel p-5 space-y-4">
+        {/* BARRA DE FILTROS COERENTES */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               size="sm"
               variant={filterType === "todos" ? "default" : "outline"}
               onClick={() => setFilterType("todos")}
             >
               Todos ({entries.length})
+            </Button>
+            <Button
+              size="sm"
+              variant={filterType === "conciliados" ? "default" : "outline"}
+              onClick={() => setFilterType("conciliados")}
+              className={filterType === "conciliados" ? "bg-emerald-600 hover:bg-emerald-700 text-white" : ""}
+            >
+              <CheckCircle2 className="size-3.5 mr-1" /> Conciliados no Banco
+            </Button>
+            <Button
+              size="sm"
+              variant={filterType === "pendentes" ? "default" : "outline"}
+              onClick={() => setFilterType("pendentes")}
+              className={filterType === "pendentes" ? "bg-amber-600 hover:bg-amber-700 text-white" : ""}
+            >
+              <Clock className="size-3.5 mr-1" /> Pendentes de Extrato
             </Button>
             <Button
               size="sm"
@@ -241,8 +339,19 @@ export function LancamentosPage() {
               A Receber
             </Button>
           </div>
+
+          <div className="relative min-w-[14rem]">
+            <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              placeholder="Buscar por descrição ou favorecido..."
+              className="h-9 pl-8 text-xs"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
         </div>
 
+        {/* TABELA DE LANÇAMENTOS COM COERÊNCIA DE CONCILIAÇÃO */}
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="border-b border-border text-left text-xs text-muted-foreground">
@@ -252,7 +361,7 @@ export function LancamentosPage() {
                 <th className="px-4 py-3">Favorecido / Fornecedor</th>
                 <th className="px-4 py-3">Categoria</th>
                 <th className="px-4 py-3 text-right">Valor</th>
-                <th className="px-4 py-3 text-center">Status</th>
+                <th className="px-4 py-3 text-center">Status Conciliação</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
@@ -265,6 +374,14 @@ export function LancamentosPage() {
                       <Badge variant="outline" className="ml-2 border-primary/40 text-[10px] text-primary">
                         {entry.indexed.qty} sc {entry.indexed.commodity}
                       </Badge>
+                    )}
+                    {entry.attachment && (
+                      <span
+                        className="ml-2 inline-flex items-center text-xs text-muted-foreground"
+                        title={entry.attachment}
+                      >
+                        <Paperclip className="size-3" />
+                      </span>
                     )}
                   </td>
                   <td className="px-4 py-3 text-muted-foreground">{entry.counterparty}</td>
@@ -279,9 +396,18 @@ export function LancamentosPage() {
                     {brl(entry.amount)}
                   </td>
                   <td className="px-4 py-3 text-center">
-                    <Badge variant="outline" className="text-xs">
-                      {entry.status === "aberto" ? "Em Aberto" : "Quitado"}
-                    </Badge>
+                    {entry.isReconciled ? (
+                      <Badge className="bg-emerald-500/15 text-emerald-600 border border-emerald-500/30 text-xs gap-1">
+                        <CheckCircle2 className="size-3" /> Conciliado ({entry.reconciledAccount || "Banco"})
+                      </Badge>
+                    ) : (
+                      <Badge
+                        variant="outline"
+                        className="bg-amber-500/10 text-amber-600 border-amber-500/30 text-xs gap-1"
+                      >
+                        <Clock className="size-3" /> Pendente de Extrato
+                      </Badge>
+                    )}
                   </td>
                 </tr>
               ))}
