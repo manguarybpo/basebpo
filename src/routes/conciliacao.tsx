@@ -1,265 +1,316 @@
+import { useState, useMemo } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
-import { ArrowLeftRight, Check, ClipboardPaste, Upload, Wand2, Zap } from "lucide-react";
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  CheckCheck,
+  ClipboardPaste,
+  Filter,
+  Plus,
+  RefreshCw,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+} from "lucide-react";
+import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
-import { useActiveClient } from "@/context/client-context";
-import { bankLines, entries } from "@/lib/mock-data";
-import { brl, dateBR } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { toast } from "sonner";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { useActiveClient } from "@/context/client-context";
+import { bankLines as mockBankLines, entries as mockEntries } from "@/lib/mock-data";
+import { brl, dateBR } from "@/lib/format";
 
 export const Route = createFileRoute("/conciliacao")({
-  head: () => ({
-    meta: [
-      { title: "Conciliação bancária inteligente — AgroBPO Flow" },
-      {
-        name: "description",
-        content:
-          "Importe OFX, CSV ou cole o extrato e concilie em um clique com sugestões automáticas e motor de regras.",
-      },
-      { property: "og:title", content: "Conciliação bancária inteligente — AgroBPO Flow" },
-      {
-        property: "og:description",
-        content: "Painel de 2 colunas com match sugerido, detecção de Pix próprio e regras memorizadas.",
-      },
-    ],
-  }),
-  component: Conciliacao,
+  component: ConciliacaoPage,
 });
 
-const filters = ["Todos", "Entradas", "Saídas", "Sem sugestão"] as const;
-
-function Conciliacao() {
+export function ConciliacaoPage() {
   const { client } = useActiveClient();
-  const [filter, setFilter] = useState<(typeof filters)[number]>("Todos");
-  const [done, setDone] = useState<string[]>([]);
-  const lines = useMemo(
-    () =>
-      bankLines
-        .filter((b) => b.clientId === client.id && !done.includes(b.id))
-        .filter((b) =>
-          filter === "Entradas"
-            ? b.amount > 0
-            : filter === "Saídas"
-              ? b.amount < 0
-              : filter === "Sem sugestão"
-                ? !b.suggestion
-                : true,
-        ),
-    [client.id, filter, done],
-  );
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const active = lines.find((l) => l.id === activeId) ?? lines[0] ?? null;
+  const [bankLines, setBankLines] = useState(mockBankLines.filter((b) => b.clientId === client.id));
+  const [selectedId, setSelectedId] = useState<string | null>(bankLines[0]?.id || null);
+  const [search, setSearch] = useState("");
+  const [pasteText, setPasteText] = useState("");
+  const [pasteOpen, setPasteOpen] = useState(false);
 
-  const conciliar = (id: string, msg: string) => {
-    setDone((d) => [...d, id]);
-    toast.success(msg);
+  // Formulário in-line de criação rápida
+  const [quickCategory, setQuickCategory] = useState("Utilidades");
+  const [quickCounterparty, setQuickCounterparty] = useState("");
+  const [quickCostCenter, setQuickCostCenter] = useState("Geral");
+
+  const selectedLine = useMemo(() => bankLines.find((b) => b.id === selectedId), [bankLines, selectedId]);
+
+  const filteredLines = useMemo(() => {
+    return bankLines.filter((b) => b.description.toLowerCase().includes(search.toLowerCase()));
+  }, [bankLines, search]);
+
+  const handleReconcileMatch = (lineId: string) => {
+    setBankLines((prev) => prev.filter((b) => b.id !== lineId));
+    toast.success("Transação conciliada com sucesso!");
+    const remaining = bankLines.filter((b) => b.id !== lineId);
+    setSelectedId(remaining[0]?.id || null);
+  };
+
+  const handleQuickCreateAndReconcile = () => {
+    if (!selectedLine) return;
+    toast.success(`Lançamento criado e conciliado em "${quickCategory}"!`);
+    handleReconcileMatch(selectedLine.id);
+  };
+
+  const handleInternalTransfer = () => {
+    if (!selectedLine) return;
+    toast.success("Conciliado como Transferência entre Contas!");
+    handleReconcileMatch(selectedLine.id);
+  };
+
+  const handleAutoReconcileAll = () => {
+    const count = bankLines.filter((b) => b.suggestion || b.kind === "rule").length;
+    if (count === 0) {
+      toast.info("Nenhuma correspondência exata ou regra pronta encontrada.");
+      return;
+    }
+    setBankLines((prev) => prev.filter((b) => !b.suggestion && b.kind !== "rule"));
+    toast.success(`${count} transações foram auto-conciliadas!`);
+  };
+
+  const handlePasteImport = () => {
+    const lines = pasteText
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    if (!lines.length) {
+      toast.error("Cole ao menos uma linha de extrato.");
+      return;
+    }
+
+    const newItems = lines.map((line, idx) => {
+      const parts = line.includes(";") ? line.split(";") : line.split("\t");
+      const date = parts[0]?.trim() || new Date().toISOString().slice(0, 10);
+      const desc = parts?.trim() || "Lançamento de Extrato";
+      const valStr = (parts || "0").replace("R$", "").replace(/\./g, "").replace(",", ".").trim();
+      const amount = Number(valStr) || 0;
+
+      return {
+        id: `paste-${Date.now()}-${idx}`,
+        clientId: client.id,
+        date: date.includes("/") ? date.split("/").reverse().join("-") : date,
+        description: desc,
+        amount,
+        kind: "manual" as const,
+      };
+    });
+
+    setBankLines((prev) => [...newItems, ...prev]);
+    toast.success(`${newItems.length} linhas de extrato importadas com sucesso!`);
+    setPasteText("");
+    setPasteOpen(false);
+    setSelectedId(newItems[0]?.id || null);
   };
 
   return (
     <AppShell
-      title="Conciliação bancária"
-      subtitle={`${lines.length} movimentos pendentes · ${client.name}`}
-      actions={<Importador />}
+      title="Conciliação Bancária Inteligente"
+      subtitle={`Extratos e correspondência financeira · ${client.name}`}
+      actions={
+        <div className="flex items-center gap-2">
+          <Dialog open={pasteOpen} onOpenChange={setPasteOpen}>
+            <DialogTrigger asChild>
+              <Button variant="outline">
+                <ClipboardPaste className="size-4" /> Colar Extrato (Paste Zone)
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-lg">
+              <DialogHeader>
+                <DialogTitle>Colar Linhas de Extrato (Excel / CSV)</DialogTitle>
+                <DialogDescription>
+                  Cole as linhas do seu extrato bancário no formato: <code>data;descrição;valor</code> (ou copiadas
+                  direto do Excel).
+                </DialogDescription>
+              </DialogHeader>
+              <div className="py-2">
+                <Textarea
+                  placeholder={`10/08/2026;Pix Recebido - Honorarios;1800,00\n15/08/2026;Energisa Tocantins;-150,00`}
+                  rows={8}
+                  value={pasteText}
+                  onChange={(e) => setPasteText(e.target.value)}
+                />
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setPasteOpen(false)}>
+                  Cancelar
+                </Button>
+                <Button onClick={handlePasteImport}>Processar Linhas</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+
+          <Button onClick={handleAutoReconcileAll}>
+            <Sparkles className="size-4" /> Auto-conciliar Tudo
+          </Button>
+        </div>
+      }
     >
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="panel overflow-hidden">
-          <header className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
-            <h2 className="mr-auto text-sm font-semibold">Extrato bancário</h2>
-            {filters.map((f) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setFilter(f)}
-                className={`rounded-full px-3 py-1 text-xs transition-colors ${filter === f ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground hover:text-foreground"}`}
-              >
-                {f}
-              </button>
-            ))}
-          </header>
-          <ul className="divide-y divide-border">
-            {lines.map((l) => (
-              <li key={l.id}>
-                <button
-                  type="button"
-                  onClick={() => setActiveId(l.id)}
-                  className={`flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-secondary/50 ${active?.id === l.id ? "bg-secondary/60" : ""}`}
-                >
-                  <span className="num w-12 pt-0.5 text-xs text-muted-foreground">
-                    {dateBR(l.date).slice(0, 5)}
-                  </span>
-                  <span className="flex-1">
-                    <span className="block text-sm">{l.description}</span>
-                    <span className="block text-xs text-muted-foreground">{l.account}</span>
-                  </span>
-                  <span className={`num text-sm ${l.amount > 0 ? "text-success" : ""}`}>
-                    {brl(l.amount)}
-                  </span>
-                </button>
-              </li>
-            ))}
-            {!lines.length ? (
-              <li className="px-4 py-12 text-center text-sm text-muted-foreground">
-                Tudo conciliado por aqui. 🎉
-              </li>
-            ) : null}
-          </ul>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+        {/* COLUNA ESQUERDA: LISTA DO EXTRATO BANCÁRIO */}
+        <div className="panel space-y-4 p-5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                placeholder="Buscar por descrição ou favorecido..."
+                className="pl-9"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+            <Badge variant="outline" className="border-primary/40 text-primary">
+              {filteredLines.length} pendentes
+            </Badge>
+          </div>
+
+          <div className="divide-y divide-border overflow-hidden rounded-md border border-border">
+            {filteredLines.length === 0 ? (
+              <div className="p-8 text-center text-sm text-muted-foreground">
+                Nenhum extrato pendente para conciliar.
+              </div>
+            ) : (
+              filteredLines.map((line) => {
+                const isSelected = line.id === selectedId;
+                return (
+                  <button
+                    key={line.id}
+                    type="button"
+                    onClick={() => setSelectedId(line.id)}
+                    className={`flex w-full items-center gap-3 p-4 text-left transition-colors hover:bg-secondary/50 ${
+                      isSelected ? "border-l-4 border-primary bg-secondary/60" : ""
+                    }`}
+                  >
+                    <span
+                      className={`rounded-full p-2 ${
+                        line.amount > 0 ? "bg-success/15 text-success" : "bg-destructive/15 text-destructive"
+                      }`}
+                    >
+                      {line.amount > 0 ? <ArrowDownLeft className="size-4" /> : <ArrowUpRight className="size-4" />}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{line.description}</p>
+                      <p className="text-xs text-muted-foreground">{dateBR(line.date)}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className={`num text-sm font-bold ${line.amount > 0 ? "text-success" : ""}`}>
+                        {brl(line.amount)}
+                      </p>
+                      {line.suggestion && (
+                        <span className="text-[10px] font-semibold text-primary">
+                          Match {line.suggestion.confidence}%
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
         </div>
 
-        <div className="panel sticky top-28 h-fit p-5">
-          {active ? (
+        {/* COLUNA DIREITA: PAINEL DE AÇÃO E CADASTRO RÁPIDO */}
+        <div className="panel space-y-6 p-5">
+          {selectedLine ? (
             <>
-              <p className="text-xs tracking-wide text-muted-foreground uppercase">
-                Movimento selecionado
-              </p>
-              <h2 className="mt-1 text-base font-semibold">{active.description}</h2>
-              <p className="num mt-1 text-2xl font-bold">{brl(active.amount)}</p>
-              <p className="text-xs text-muted-foreground">
-                {dateBR(active.date)} · {active.account}
-              </p>
-
-              {active.kind === "transfer" ? (
-                <div className="mt-4 rounded-md border border-info/40 bg-info/10 p-3">
-                  <p className="flex items-center gap-2 text-sm font-medium text-info">
-                    <ArrowLeftRight className="size-4" /> Transferência entre contas do cliente
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Pix próprio identificado: Sicredi 4412-3 → Conta corrente 9981. Não impacta o
-                    resultado.
-                  </p>
-                  <Button
-                    className="mt-3 w-full"
-                    onClick={() => conciliar(active.id, "Transferência conciliada")}
-                  >
-                    <Check className="size-4" /> Conciliar como transferência
-                  </Button>
-                </div>
-              ) : null}
-
-              {active.suggestion ? (
-                <div className="mt-4 rounded-md border border-primary/40 bg-primary/5 p-3">
-                  <p className="flex items-center gap-2 text-sm font-medium text-primary">
-                    <Wand2 className="size-4" /> Correspondência sugerida
-                  </p>
-                  <p className="mt-1 text-sm">{active.suggestion.label}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {entries.find((e) => e.id === active.suggestion!.entryId)?.counterparty} ·
-                    confiança {active.suggestion.confidence}%
-                  </p>
-                  <Button
-                    className="mt-3 w-full"
-                    onClick={() => conciliar(active.id, "Conciliado com o título sugerido")}
-                  >
-                    <Check className="size-4" /> Conciliar em 1 clique
-                  </Button>
-                </div>
-              ) : null}
-
-              {active.kind === "rule" ? (
-                <div className="mt-4 flex items-center gap-2 rounded-md border border-accent/40 bg-accent/10 p-3 text-xs">
-                  <Zap className="size-4 text-accent" />
-                  <span>
-                    Regra memorizada:{" "}
-                    <strong className="text-foreground">{active.ruleName}</strong> — auto-conciliação
-                    ativa para lançamentos recorrentes.
-                  </span>
-                </div>
-              ) : null}
-
-              <div className="mt-5 border-t border-border pt-4">
-                <p className="mb-3 text-xs tracking-wide text-muted-foreground uppercase">
-                  Criar e categorizar agora
+              <header className="border-b border-border pb-4">
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Transação Selecionada
                 </p>
-                <div className="grid gap-3">
-                  <div className="grid gap-2">
-                    <Label htmlFor="cat">Categoria</Label>
-                    <Select defaultValue="insumos">
-                      <SelectTrigger id="cat">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="insumos">Insumos</SelectItem>
-                        <SelectItem value="combustivel">Combustível</SelectItem>
-                        <SelectItem value="utilidades">Utilidades</SelectItem>
-                        <SelectItem value="tarifas">Tarifas bancárias</SelectItem>
-                        <SelectItem value="receita">Receita financeira</SelectItem>
-                      </SelectContent>
-                    </Select>
+                <h3 className="mt-1 text-lg font-bold">{selectedLine.description}</h3>
+                <div className="mt-2 flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground">Data: {dateBR(selectedLine.date)}</span>
+                  <span className="num text-base font-bold">{brl(selectedLine.amount)}</span>
+                </div>
+              </header>
+
+              {/* OPÇÃO 1: MATCH COM LANÇAMENTO EXISTENTE */}
+              {selectedLine.suggestion ? (
+                <div className="space-y-3 rounded-lg border border-primary/40 bg-primary/5 p-4">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-primary">
+                    <Sparkles className="size-4" /> Sugestão de Correspondência
                   </div>
-                  <div className="grid gap-2">
-                    <Label htmlFor="cc">Centro de custo</Label>
-                    <Select defaultValue="rateio">
-                      <SelectTrigger id="cc">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="soja">Soja 25/26 · Gleba Norte</SelectItem>
-                        <SelectItem value="milho">Milho Safrinha · Gleba Leste</SelectItem>
-                        <SelectItem value="pecuaria">Pecuária · Retiro Sul</SelectItem>
-                        <SelectItem value="rateio">Rateio Indireto</SelectItem>
-                      </SelectContent>
-                    </Select>
+                  <p className="text-sm">
+                    <strong>{selectedLine.suggestion.description}</strong> — {brl(selectedLine.suggestion.amount)}
+                  </p>
+                  <Button className="w-full" onClick={() => handleReconcileMatch(selectedLine.id)}>
+                    <CheckCheck className="size-4" /> Confirmar Conciliação (1-Clique)
+                  </Button>
+                </div>
+              ) : null}
+
+              {/* OPÇÃO 2: TRANSFERÊNCIA ENTRE CONTAS */}
+              <div className="space-y-2 rounded-lg border border-border bg-secondary/30 p-4">
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Transferência Interna
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Movimentação Pix entre contas do mesmo titular (não gera receita nem despesa).
+                </p>
+                <Button variant="outline" className="w-full" onClick={handleInternalTransfer}>
+                  <RefreshCw className="size-4" /> Conciliar como Transferência Própria
+                </Button>
+              </div>
+
+              {/* OPÇÃO 3: FORMULÁRIO IN-LINE DE CRIAÇÃO RÁPIDA */}
+              <div className="space-y-3 rounded-lg border border-border p-4">
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Criar e Categorizar Lançamento
+                </p>
+                <div className="space-y-3">
+                  <div className="space-y-1">
+                    <Label className="text-xs">Categoria DRE</Label>
+                    <Input
+                      value={quickCategory}
+                      onChange={(e) => setQuickCategory(e.target.value)}
+                      placeholder="Ex: Energia elétrica, Honorários..."
+                    />
                   </div>
-                  <div className="grid gap-2">
-                    <Label htmlFor="regra">Memorizar regra para</Label>
-                    <Input id="regra" defaultValue={active.description.split(" ").slice(0, 2).join(" ") + "*"} />
+                  <div className="space-y-1">
+                    <Label className="text-xs">Favorecido / Fornecedor</Label>
+                    <Input
+                      value={quickCounterparty}
+                      onChange={(e) => setQuickCounterparty(e.target.value)}
+                      placeholder="Ex: Energisa, BRK, Advocacia..."
+                    />
                   </div>
-                  <Button
-                    variant="secondary"
-                    onClick={() => conciliar(active.id, "Lançamento criado e conciliado")}
-                  >
-                    Criar lançamento e conciliar
+                  <div className="space-y-1">
+                    <Label className="text-xs">Centro de Custo / Safra</Label>
+                    <Input
+                      value={quickCostCenter}
+                      onChange={(e) => setQuickCostCenter(e.target.value)}
+                      placeholder="Ex: Safra 25/26, Administrativo..."
+                    />
+                  </div>
+                  <Button className="w-full" onClick={handleQuickCreateAndReconcile}>
+                    <Plus className="size-4" /> Criar Lançamento e Conciliar
                   </Button>
                 </div>
               </div>
             </>
           ) : (
-            <p className="text-sm text-muted-foreground">Nenhum movimento pendente.</p>
+            <div className="py-12 text-center text-sm text-muted-foreground">
+              Selecione uma transação ao lado para conciliar.
+            </div>
           )}
         </div>
       </div>
     </AppShell>
-  );
-}
-
-function Importador() {
-  return (
-    <Tabs defaultValue="arquivo" className="w-full max-w-md">
-      <TabsList>
-        <TabsTrigger value="arquivo">
-          <Upload className="size-3.5" /> OFX / CSV
-        </TabsTrigger>
-        <TabsTrigger value="colar">
-          <ClipboardPaste className="size-3.5" /> Colar extrato
-        </TabsTrigger>
-      </TabsList>
-      <TabsContent value="arquivo">
-        <label className="flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-border bg-surface-2 px-4 py-3 text-xs text-muted-foreground hover:border-primary/50">
-          <Upload className="size-4" />
-          Arraste o arquivo .ofx ou .csv
-          <input type="file" className="hidden" accept=".ofx,.csv" onChange={() => toast.success("Extrato importado (demonstração)")} />
-        </label>
-      </TabsContent>
-      <TabsContent value="colar">
-        <Textarea
-          rows={3}
-          placeholder="Cole aqui as linhas copiadas do Excel: 17/08/2026	TED CARGILL	926.800,00"
-          className="text-xs"
-          onBlur={(e) => e.target.value && toast.success("Linhas interpretadas (demonstração)")}
-        />
-      </TabsContent>
-    </Tabs>
   );
 }
