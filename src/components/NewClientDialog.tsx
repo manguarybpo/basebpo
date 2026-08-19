@@ -13,17 +13,12 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useActiveClient } from "@/context/client-context";
 import { createClient, slugify } from "@/lib/remote";
 import type { ClientKind } from "@/lib/mock-data";
 import { segments, type SegmentId } from "@/lib/segments";
+import { maskCPF, maskCNPJ } from "@/lib/format";
 
 const kinds: { id: ClientKind; label: string }[] = [
   { id: "PF", label: "Pessoa Física" },
@@ -38,39 +33,52 @@ export function NewClientDialog({
   onCreated?: (id: string) => void;
   trigger?: React.ReactNode;
 }) {
-  const { refreshClients } = useActiveClient();
+  const { refreshClients, setClientId } = useActiveClient();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [doc, setDoc] = useState("");
   const [city, setCity] = useState("");
   const [kind, setKind] = useState<ClientKind>("PJ");
-  const [segment, setSegment] = useState<SegmentId>("comercio");
+  const [segment, setSegment] = useState<SegmentId>("agro");
   const [busy, setBusy] = useState(false);
+
+  const handleDocChange = (val: string) => {
+    const clean = val.replace(/\D/g, "");
+    if (kind === "PF" || clean.length <= 11) {
+      setDoc(maskCPF(clean));
+    } else {
+      setDoc(maskCNPJ(clean));
+    }
+  };
 
   const submit = async () => {
     if (name.trim().length < 3) {
-      toast.error("Informe o nome do cliente.");
+      toast.error("Informe o nome ou razão social do cliente.");
       return;
     }
     setBusy(true);
     try {
+      const newId = `${slugify(name)}-${Math.random().toString(36).slice(2, 6)}`;
       const created = await createClient({
-        id: `${slugify(name)}-${Math.random().toString(36).slice(2, 6)}`,
+        id: newId,
         name: name.trim(),
         doc: doc.trim(),
         kind,
         segment,
         city: city.trim(),
       });
+
       await refreshClients();
-      toast.success(`${created.name} cadastrado.`);
+      setClientId(created.id);
+      toast.success(`Cliente "${created.name}" cadastrado com sucesso!`);
       setName("");
       setDoc("");
       setCity("");
       setOpen(false);
       onCreated?.(created.id);
-    } catch {
-      toast.error("Não foi possível criar o cliente (somente o administrador pode).");
+    } catch (err: any) {
+      const msg = err?.message || "Erro de permissão no banco de dados.";
+      toast.error(`Não foi possível criar o cliente: ${msg}`);
     } finally {
       setBusy(false);
     }
@@ -85,47 +93,73 @@ export function NewClientDialog({
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Novo cliente da carteira</DialogTitle>
           <DialogDescription>
             Cadastre pessoa física, jurídica ou produtor rural e escolha o nicho de atuação.
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-4">
+        <div className="space-y-4 py-2">
           <div className="space-y-1.5">
-            <Label htmlFor="np-nome">Nome / razão social</Label>
-            <Input id="np-nome" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
+            <Label htmlFor="np-nome">Nome / Razão Social *</Label>
+            <Input
+              id="np-nome"
+              placeholder="Ex: Fazenda Santa Rita ou Iago Carvalho"
+              value={name}
+              maxLength={120}
+              onChange={(e) => setName(e.target.value)}
+            />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="np-doc">CPF / CNPJ</Label>
-              <Input id="np-doc" value={doc} maxLength={20} onChange={(e) => setDoc(e.target.value)} />
+              <Input
+                id="np-doc"
+                placeholder="000.000.000-00"
+                value={doc}
+                maxLength={20}
+                onChange={(e) => handleDocChange(e.target.value)}
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="np-cidade">Cidade / UF</Label>
-              <Input id="np-cidade" value={city} maxLength={80} onChange={(e) => setCity(e.target.value)} />
+              <Input
+                id="np-cidade"
+                placeholder="Palmas / TO"
+                value={city}
+                maxLength={80}
+                onChange={(e) => setCity(e.target.value)}
+              />
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label>Tipo</Label>
+              <Label>Tipo de Pessoa</Label>
               <Select value={kind} onValueChange={(v) => setKind(v as ClientKind)}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
                 <SelectContent>
                   {kinds.map((k) => (
-                    <SelectItem key={k.id} value={k.id}>{k.label}</SelectItem>
+                    <SelectItem key={k.id} value={k.id}>
+                      {k.label}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label>Nicho</Label>
+              <Label>Nicho de Atuação</Label>
               <Select value={segment} onValueChange={(v) => setSegment(v as SegmentId)}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
                 <SelectContent>
                   {Object.values(segments).map((s) => (
-                    <SelectItem key={s.id} value={s.id}>{s.label}</SelectItem>
+                    <SelectItem key={s.id} value={s.id}>
+                      {s.label}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -133,6 +167,9 @@ export function NewClientDialog({
           </div>
         </div>
         <DialogFooter>
+          <Button variant="outline" type="button" onClick={() => setOpen(false)}>
+            Cancelar
+          </Button>
           <Button disabled={busy} onClick={() => void submit()}>
             {busy ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
             Criar cliente
