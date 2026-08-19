@@ -282,3 +282,48 @@ export async function fetchDocsForClients(clientIds: string[]): Promise<StoredDo
   if (error) throw error;
   return (data ?? []).map((r) => toDoc(r as DocRow));
 }
+
+/* ---------- aprovação de usuários (somente contas mestres) ---------- */
+
+export type ApprovalStatus = "pending" | "approved" | "blocked";
+
+export async function fetchApprovals(): Promise<Record<string, ApprovalStatus>> {
+  const { data, error } = await supabase.from("user_approvals").select("user_id, status");
+  if (error) throw error;
+  const out: Record<string, ApprovalStatus> = {};
+  for (const r of data ?? []) out[r.user_id] = (r.status as ApprovalStatus) ?? "pending";
+  return out;
+}
+
+export async function fetchMyApproval(userId: string): Promise<ApprovalStatus | null> {
+  const { data, error } = await supabase
+    .from("user_approvals")
+    .select("status")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) return null;
+  return (data?.status as ApprovalStatus) ?? null;
+}
+
+export async function setApproval(userId: string, status: ApprovalStatus) {
+  const { error } = await supabase
+    .from("user_approvals")
+    .upsert(
+      {
+        user_id: userId,
+        status,
+        approved_at: status === "approved" ? new Date().toISOString() : null,
+      },
+      { onConflict: "user_id" },
+    );
+  if (error) throw error;
+}
+
+export async function setUserRole(userId: string, role: string) {
+  const { error: delErr } = await supabase.from("user_roles").delete().eq("user_id", userId);
+  if (delErr) throw delErr;
+  const { error } = await supabase
+    .from("user_roles")
+    .insert({ user_id: userId, role: role as "admin" | "bpo" | "cliente" });
+  if (error) throw error;
+}
