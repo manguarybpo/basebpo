@@ -316,7 +316,7 @@ function NewExpenseDialog({
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({
     label: "",
-    category: expenseCategories[0],
+    category: expenseCategories[0] as string,
     amount: "",
     dueDay: "10",
     frequency: "mensal" as RecurringExpense["frequency"],
