@@ -1,9 +1,40 @@
+import { useState, useMemo } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { AlertTriangle, CalendarClock, CircleCheck, Landmark, TrendingUp, Users, Wallet } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowDownLeft,
+  ArrowUpRight,
+  CalendarClock,
+  CircleCheck,
+  Landmark,
+  Layers,
+  LineChart as LineChartIcon,
+  PieChart as PieChartIcon,
+  Plus,
+  Sprout,
+  TrendingDown,
+  TrendingUp,
+  Wallet,
+} from "lucide-react";
+import {
+  AreaChart,
+  Area,
+  BarChart,
+  Bar,
+  PieChart,
+  Pie,
+  Cell,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  Legend,
+} from "recharts";
 import { AppShell } from "@/components/AppShell";
 import { useActiveClient } from "@/context/client-context";
-import { bankLines, entries, glebas } from "@/lib/mock-data";
-import { brl, dateBR } from "@/lib/format";
+import { bankLines, entries, glebas, commodities } from "@/lib/mock-data";
+import { brl, dateBR, num } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -14,15 +45,34 @@ import { segments } from "@/lib/segments";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Painel Principal — BPO Flow" },
+      { title: "Cockpit Executivo — BPO Flow" },
       {
         name: "description",
-        content: "Painel executivo e visão consolidada da carteira de clientes de BPO financeiro.",
+        content: "Painel de controle financeiro executivo com gráficos de fluxo e conciliação BPO.",
       },
     ],
   }),
   component: PainelPrincipal,
 });
+
+const monthlyFlowData = [
+  { mes: "Jan/26", entradas: 1438.04, saidas: 1419.76, saldo: 18.28 },
+  { mes: "Fev/26", entradas: 3777.09, saidas: 3764.0, saldo: 31.37 },
+  { mes: "Mar/26", entradas: 1924.84, saidas: 1859.22, saldo: 96.99 },
+  { mes: "Abr/26", entradas: 1025.0, saidas: 1121.99, saldo: 0.0 },
+  { mes: "Mai/26", entradas: 909.88, saidas: 909.88, saldo: 0.0 },
+  { mes: "Jun/26", entradas: 761.87, saidas: 761.87, saldo: 0.0 },
+  { mes: "Jul/26", entradas: 754.1, saidas: 754.1, saldo: 0.0 },
+  { mes: "Ago/26 (Proj)", entradas: 3215.0, saidas: 1376.92, saldo: 1838.08 },
+];
+
+const expenseCategoryData = [
+  { name: "Insumos & Agro", valor: 218400, color: "#10b981" },
+  { name: "Arrendamentos", valor: 397200, color: "#3b82f6" },
+  { name: "Combustível", valor: 74880, color: "#f59e0b" },
+  { name: "Utilidades & Energia", valor: 15220, color: "#8b5cf6" },
+  { name: "Impostos & Taxas", valor: 12400, color: "#ef4444" },
+];
 
 const healthStyle: Record<string, string> = {
   ok: "bg-success/15 text-success border-success/30",
@@ -36,42 +86,44 @@ function PainelPrincipal() {
   const clientEntries = entries.filter((e) => e.clientId === client.id);
   const pending = bankLines.filter((b) => b.clientId === client.id);
   const areas = glebas.filter((g) => g.clientId === client.id);
-  const consolidado = myClients.reduce((s, c) => s + c.balance, 0);
+
+  const consolidado = myClients.reduce((s, c) => s + (c.balance || 0), 0);
   const aReceber = clientEntries.filter((e) => e.type === "receber").reduce((s, e) => s + e.amount, 0);
   const aPagar = clientEntries.filter((e) => e.type === "pagar").reduce((s, e) => s + e.amount, 0);
 
   return (
     <AppShell
-      title="Painel Executivo"
-      subtitle={`Gestão Financeira & BPO · Cliente Ativo: ${client.name} (${client.city})`}
+      title="Cockpit Executivo de BPO"
+      subtitle={`Gestão Financeira & Análise de Resultados · ${client.name} (${client.city})`}
       actions={
         <div className="flex items-center gap-2">
           <Link to="/conciliacao">
-            <Button size="sm">
-              <Landmark className="size-4" /> Conciliar Extratos
+            <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white">
+              <Landmark className="size-4" /> Conciliação Bancária
             </Button>
           </Link>
           <Link to="/lancamentos">
             <Button size="sm" variant="outline">
-              + Novo Lançamento
+              <Plus className="size-4" /> Novo Lançamento
             </Button>
           </Link>
         </div>
       }
     >
-      {/* 4 CARDS KPIS NO TOPO */}
+      {/* 4 CARDS KPIS PRINCIPAIS */}
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
           icon={Wallet}
           label="Saldo Consolidado (Carteira)"
           value={brl(consolidado)}
-          hint={`${myClients.length} clientes ativos`}
+          hint={`${myClients.length} contas monitoradas`}
+          tone="primary"
         />
         <Kpi
           icon={TrendingUp}
           label="A Receber (Próximos 30 dias)"
           value={brl(aReceber)}
-          hint={`${clientEntries.filter((e) => e.type === "receber").length} títulos previstos`}
+          hint={`${clientEntries.filter((e) => e.type === "receber").length} títulos a faturar`}
           tone="success"
         />
         <Kpi
@@ -84,40 +136,146 @@ function PainelPrincipal() {
         <Kpi
           icon={AlertTriangle}
           label="Pendências de Conciliação"
-          value={String(pending.length)}
-          hint={`${client.overdue} em atraso no extrato`}
+          value={`${pending.length} itens`}
+          hint={`${client.overdue} lançamentos em atraso`}
           tone="destructive"
         />
       </section>
 
-      {/* ABAS DO PAINEL */}
-      <Tabs defaultValue="visao" className="space-y-4">
+      {/* PAINEL DE ABAS (GRÁFICOS, VISÃO DO CLIENTE E CARTEIRA) */}
+      <Tabs defaultValue="graficos" className="space-y-4">
         <TabsList className="bg-secondary/60 p-1">
-          <TabsTrigger value="visao" className="text-xs font-semibold px-4">
-            Visão do Cliente Ativo
+          <TabsTrigger value="graficos" className="text-xs font-semibold px-4">
+            <LineChartIcon className="size-3.5 mr-1.5" /> Visão Gráfica & Fluxo
+          </TabsTrigger>
+          <TabsTrigger value="operacional" className="text-xs font-semibold px-4">
+            Agenda & Safras
           </TabsTrigger>
           <TabsTrigger value="carteira" className="text-xs font-semibold px-4">
-            Carteira de Clientes ({myClients.length})
+            Carteira Multi-Cliente ({myClients.length})
           </TabsTrigger>
         </TabsList>
 
-        {/* ABA 1: VISÃO DO CLIENTE ATIVO */}
-        <TabsContent value="visao" className="space-y-6">
-          <div className="grid gap-6 xl:grid-cols-3">
-            {/* Lançamentos e Vencimentos */}
-            <div className="panel xl:col-span-2 space-y-4 p-5">
+        {/* ABA 1: GRÁFICOS INTERATIVOS DE FLUXO E DESPESAS */}
+        <TabsContent value="graficos" className="space-y-6">
+          <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
+            {/* Gráfico de Evolução de Caixa */}
+            <div className="panel p-5 space-y-4">
               <div className="flex items-center justify-between border-b border-border pb-3">
                 <div>
-                  <h3 className="text-sm font-bold">Agenda de Pagamentos & Recebimentos</h3>
-                  <p className="text-xs text-muted-foreground">Próximos títulos do cliente {client.name}</p>
+                  <h3 className="text-sm font-bold">Evolução Mensal de Entradas vs. Saídas</h3>
+                  <p className="text-xs text-muted-foreground">Histórico realizado e projeção para o cliente</p>
                 </div>
+                <Badge variant="outline" className="text-xs border-primary/40 text-primary">
+                  Exercício 2026
+                </Badge>
+              </div>
+
+              <div className="h-72 w-full pt-2">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={monthlyFlowData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="colorEntradas" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#10b981" stopOpacity={0.4} />
+                        <stop offset="95%" stopColor="#10b981" stopOpacity={0.0} />
+                      </linearGradient>
+                      <linearGradient id="colorSaidas" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#ef4444" stopOpacity={0.3} />
+                        <stop offset="95%" stopColor="#ef4444" stopOpacity={0.0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
+                    <XAxis dataKey="mes" textAnchor="middle" tick={{ fontSize: 11 }} />
+                    <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `R$${(v / 1000).toFixed(0)}k`} />
+                    <Tooltip
+                      formatter={(v: any) => [brl(Number(v)), ""]}
+                      contentStyle={{
+                        backgroundColor: "#0f172a",
+                        borderColor: "#334155",
+                        color: "#fff",
+                        borderRadius: 8,
+                      }}
+                    />
+                    <Legend />
+                    <Area
+                      type="monotone"
+                      dataKey="entradas"
+                      name="Entradas (R$)"
+                      stroke="#10b981"
+                      fillOpacity={1}
+                      fill="url(#colorEntradas)"
+                      strokeWidth={2}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="saidas"
+                      name="Saídas (R$)"
+                      stroke="#ef4444"
+                      fillOpacity={1}
+                      fill="url(#colorSaidas)"
+                      strokeWidth={2}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            {/* Gráfico de Pizza: Composição de Despesas */}
+            <div className="panel p-5 space-y-4">
+              <div className="flex items-center justify-between border-b border-border pb-3">
+                <div>
+                  <h3 className="text-sm font-bold">Composição de Despesas por Categoria</h3>
+                  <p className="text-xs text-muted-foreground">Distribuição percentual dos custos</p>
+                </div>
+              </div>
+
+              <div className="h-72 w-full flex items-center justify-center">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={expenseCategoryData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={60}
+                      outerRadius={85}
+                      paddingAngle={4}
+                      dataKey="valor"
+                    >
+                      {expenseCategoryData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      formatter={(v: any) => [brl(Number(v)), ""]}
+                      contentStyle={{
+                        backgroundColor: "#0f172a",
+                        borderColor: "#334155",
+                        color: "#fff",
+                        borderRadius: 8,
+                      }}
+                    />
+                    <Legend verticalAlign="bottom" height={36} iconSize={10} wrapperStyle={{ fontSize: 11 }} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+        </TabsContent>
+
+        {/* ABA 2: AGENDA OPERACIONAL & SAFRAS */}
+        <TabsContent value="operacional" className="space-y-6">
+          <div className="grid gap-6 xl:grid-cols-3">
+            {/* Lançamentos Recentes */}
+            <div className="panel xl:col-span-2 p-5 space-y-4">
+              <div className="flex items-center justify-between border-b border-border pb-3">
+                <h3 className="text-sm font-bold">Agenda de Pagamentos & Recebimentos</h3>
                 <Link to="/lancamentos" className="text-xs text-primary hover:underline font-medium">
                   Ver todos →
                 </Link>
               </div>
 
               <div className="divide-y divide-border text-sm">
-                {clientEntries.slice(0, 5).map((e) => (
+                {clientEntries.slice(0, 6).map((e) => (
                   <div key={e.id} className="flex items-center justify-between py-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <span
@@ -144,17 +302,17 @@ function PainelPrincipal() {
               </div>
             </div>
 
-            {/* Ocupação de Safras / Centros de Custo */}
+            {/* Ocupação por Cultura / Safra */}
             <div className="panel p-5 space-y-4">
               <div className="flex items-center justify-between border-b border-border pb-3">
                 <h3 className="text-sm font-bold">Ocupação & Centros de Custo</h3>
                 <Badge variant="outline" className="border-primary/40 text-primary text-[10px]">
-                  {segments[client.segment].label}
+                  {segments[client.segment]?.label}
                 </Badge>
               </div>
 
               {areas.length > 0 ? (
-                <ul className="space-y-3 pt-1">
+                <ul className="space-y-3.5 pt-1">
                   {areas.map((g) => {
                     const total = areas.reduce((s, x) => s + x.hectares, 0);
                     const pct = Math.round((g.hectares / total) * 100);
@@ -174,21 +332,21 @@ function PainelPrincipal() {
                   })}
                 </ul>
               ) : (
-                <p className="text-xs text-muted-foreground py-6 text-center">
-                  Nenhuma área ou centro de custo cadastrado.
+                <p className="text-xs text-muted-foreground py-8 text-center">
+                  Nenhuma área cadastrada para este cliente.
                 </p>
               )}
             </div>
           </div>
         </TabsContent>
 
-        {/* ABA 2: CARTEIRA DE CLIENTES MULTI-BPO */}
+        {/* ABA 3: CARTEIRA MULTI-CLIENTE */}
         <TabsContent value="carteira">
           <div className="panel p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <div>
-                <h3 className="text-sm font-bold">Clientes da Carteira</h3>
-                <p className="text-xs text-muted-foreground">Clique em "Selecionar" para alternar o cliente ativo</p>
+                <h3 className="text-sm font-bold">Carteira de Clientes do BPO</h3>
+                <p className="text-xs text-muted-foreground">Monitore o saldo e as conciliações de cada produtor</p>
               </div>
             </div>
 
@@ -201,7 +359,7 @@ function PainelPrincipal() {
                     <TableHead>Nicho</TableHead>
                     <TableHead className="text-right">Saldo Consolidado</TableHead>
                     <TableHead className="text-right">Pendências</TableHead>
-                    <TableHead>Saúde Financeira</TableHead>
+                    <TableHead>Status Operacional</TableHead>
                     <TableHead className="text-right">Ação</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -219,11 +377,11 @@ function PainelPrincipal() {
                       <TableCell className="num text-xs text-muted-foreground">{c.doc || "—"}</TableCell>
                       <TableCell>
                         <Badge variant="secondary" className="text-xs">
-                          {segments[c.segment].label}
+                          {segments[c.segment]?.label}
                         </Badge>
                       </TableCell>
-                      <TableCell className="num text-right font-bold">{brl(c.balance)}</TableCell>
-                      <TableCell className="num text-right">{c.pendingRecon} itens</TableCell>
+                      <TableCell className="num text-right font-bold">{brl(c.balance || 0)}</TableCell>
+                      <TableCell className="num text-right">{c.pendingRecon || 0} itens</TableCell>
                       <TableCell>
                         <Badge variant="outline" className={healthStyle[c.health]}>
                           {healthLabel[c.health]}
@@ -235,7 +393,7 @@ function PainelPrincipal() {
                           variant={c.id === client.id ? "secondary" : "outline"}
                           onClick={() => setClientId(c.id)}
                         >
-                          {c.id === client.id ? "Ativo" : "Selecionar"}
+                          {c.id === client.id ? "Operando" : "Selecionar"}
                         </Button>
                       </TableCell>
                     </TableRow>
@@ -257,7 +415,7 @@ function Kpi({
   hint,
   tone = "primary",
 }: {
-  icon: typeof Wallet;
+  icon: React.ElementType;
   label: string;
   value: string;
   hint: string;
