@@ -56,13 +56,13 @@ const marketCommodities = [
 
 export function LancamentosPage() {
   const { client } = useActiveClient();
-  const [entries, setEntries] = useState(
+  const [entries, setEntries] = useState<Entry[]>(
     initialEntries
       .filter((e) => e.clientId === client.id)
-      .map((e, idx) => ({
+      .map((e, idx): Entry => ({
         ...e,
         isReconciled: idx % 2 === 0,
-        reconciledAccount: idx % 2 === 0 ? "Banco Inter (C/C)" : undefined,
+        ...(idx % 2 === 0 ? { reconciledAccount: "Banco Inter (C/C)" } : {}),
       })),
   );
 
