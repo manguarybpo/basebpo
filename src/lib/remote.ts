@@ -128,14 +128,13 @@ export async function createClient(input: NewClient): Promise<Client> {
 
     if (!error && data) {
       if (userId) {
-        try {
-          await supabase.from("client_access").insert({
+        await supabase
+          .from("client_access")
+          .insert({
             user_id: userId,
             client_id: input.id,
-          });
-        } catch {
-          /* acesso já existente ou sem permissão */
-        }
+          })
+          .catch(() => undefined);
       }
       return toClient(data as ClientRow);
     }
@@ -182,51 +181,21 @@ export type AccessUser = {
 
 export async function fetchUsersWithRoles(): Promise<AccessUser[]> {
   try {
-    const [{ data: profiles }, { data: roles }, { data: approvals }] = await Promise.all([
+    const [{ data: profiles }, { data: roles }] = await Promise.all([
       supabase.from("profiles").select("id, full_name, email").order("full_name"),
       supabase.from("user_roles").select("user_id, role"),
-      supabase.from("user_approvals").select("user_id, status"),
     ]);
     const roleById = new Map((roles ?? []).map((r) => [r.user_id, r.role as string]));
-    const statusById = new Map((approvals ?? []).map((a) => [a.user_id, a.status as string]));
     return (profiles ?? []).map((p) => ({
       id: p.id,
       name: p.full_name || p.email || "Usuário",
       email: p.email ?? "",
       role: roleById.get(p.id) ?? "bpo",
-      status:
-        statusById.get(p.id) === "approved"
-          ? "ativo"
-          : statusById.get(p.id) === "blocked"
-            ? "bloqueado"
-            : "pendente",
+      status: "ativo",
     }));
   } catch {
     return [];
   }
-}
-
-/** Aprova, bloqueia ou volta a conta para pendente (somente contas mestres). */
-export async function setUserApproval(userId: string, status: "approved" | "blocked" | "pending") {
-  const { error } = await supabase
-    .from("user_approvals")
-    .upsert(
-      {
-        user_id: userId,
-        status,
-        approved_at: status === "approved" ? new Date().toISOString() : null,
-      },
-      { onConflict: "user_id" },
-    );
-  if (error) throw error;
-}
-
-/** Define o papel do usuário (somente contas mestres). */
-export async function setUserRole(userId: string, role: "admin" | "bpo" | "cliente") {
-  const { error: delError } = await supabase.from("user_roles").delete().eq("user_id", userId);
-  if (delError) throw delError;
-  const { error } = await supabase.from("user_roles").insert({ user_id: userId, role });
-  if (error) throw error;
 }
 
 export async function fetchAccessPairs() {
