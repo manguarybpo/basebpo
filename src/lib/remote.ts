@@ -128,13 +128,14 @@ export async function createClient(input: NewClient): Promise<Client> {
 
     if (!error && data) {
       if (userId) {
-        await supabase
-          .from("client_access")
-          .insert({
+        try {
+          await supabase.from("client_access").insert({
             user_id: userId,
             client_id: input.id,
-          })
-          .catch(() => undefined);
+          });
+        } catch {
+          /* acesso já existente ou sem permissão */
+        }
       }
       return toClient(data as ClientRow);
     }

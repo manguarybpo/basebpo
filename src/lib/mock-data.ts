@@ -55,7 +55,7 @@ export type Entry = {
   status: "aberto" | "pago" | "atrasado";
   recurring?: string;
   indexed?: { commodity: string; qty: number };
-  attachment?: string;
+  attachment?: string | undefined;
   isReconciled?: boolean;
   reconciledAccount?: string | undefined;
 };
