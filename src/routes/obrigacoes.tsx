@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import {
+  Building2,
   Check,
   CheckCircle2,
   Clock,
@@ -31,10 +32,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export const Route = createFileRoute("/obrigacoes")({
   head: () => ({
@@ -42,7 +41,7 @@ export const Route = createFileRoute("/obrigacoes")({
       { title: "Obrigações Financeiras — BPO Flow" },
       {
         name: "description",
-        content: "Gestão, aprovação, edição e exclusão de obrigações e guias a pagar.",
+        content: "Gestão, aprovação, edição e exclusão de obrigações financeiras.",
       },
     ],
   }),
@@ -60,6 +59,7 @@ export type ObligationItem = {
   status: "pendente" | "aprovado" | "pago" | "atrasado";
   responsible: string;
   visibleToClient: boolean;
+  propertyName?: string;
   docName?: string;
   docKind?: "guia" | "boleto" | "nf" | "outro";
 };
@@ -72,52 +72,7 @@ export function ObrigacoesPage() {
     if (typeof window === "undefined") return [];
     try {
       const saved = localStorage.getItem(storageKey);
-      return saved
-        ? JSON.parse(saved)
-        : [
-            {
-              id: "ob-1",
-              clientId: client.id,
-              title: "Guia/tributo — BRK AMBIENTAL TOCANTINS S.A.",
-              category: "Fornecedor",
-              competence: "08/2026",
-              due: "2026-08-21",
-              amount: 263.97,
-              status: "pago",
-              responsible: client.name,
-              visibleToClient: true,
-              docName: "fatura BRK 8-2026.pdf",
-              docKind: "guia",
-            },
-            {
-              id: "ob-2",
-              clientId: client.id,
-              title: "Guia/tributo — Energisa Tocantins - Distribuidora de Energia S.A.",
-              category: "Fornecedor",
-              competence: "08/2026",
-              due: "2026-08-26",
-              amount: 378.37,
-              status: "pago",
-              responsible: client.name,
-              visibleToClient: true,
-              docName: "fatura_energisa_08_2026.pdf",
-              docKind: "guia",
-            },
-            {
-              id: "ob-3",
-              clientId: client.id,
-              title: "Boleto — Pronto Fibra Ltda",
-              category: "Fornecedor",
-              competence: "07/2026",
-              due: "2026-08-25",
-              amount: 119.9,
-              status: "pago",
-              responsible: client.name,
-              visibleToClient: true,
-              docName: "boleto_pronto_fibra.pdf",
-              docKind: "boleto",
-            },
-          ];
+      return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
     }
@@ -126,7 +81,7 @@ export function ObrigacoesPage() {
   useEffect(() => {
     try {
       const saved = localStorage.getItem(storageKey);
-      if (saved) setObligations(JSON.parse(saved));
+      setObligations(saved ? JSON.parse(saved) : []);
     } catch {}
   }, [client.id, storageKey]);
 
@@ -141,7 +96,6 @@ export function ObrigacoesPage() {
   const [editingItem, setEditingItem] = useState<ObligationItem | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
 
-  // Form states para edição/criação
   const [formTitle, setFormTitle] = useState("");
   const [formCategory, setFormCategory] = useState<ObligationItem["category"]>("Fornecedor");
   const [formAmount, setFormAmount] = useState("");
@@ -189,7 +143,7 @@ export function ObrigacoesPage() {
     const nextStatus = item.status === "pago" ? "pendente" : "pago";
     const updated = obligations.map((o) => (o.id === item.id ? { ...o, status: nextStatus } : o));
     saveObligations(updated);
-    toast.success(nextStatus === "pago" ? "Marcada como paga!" : "Obrigação reaberta como pendente!");
+    toast.success(nextStatus === "pago" ? "Marcada como paga!" : "Reaberta como pendente!");
   };
 
   const filtered = useMemo(() => {
@@ -205,7 +159,7 @@ export function ObrigacoesPage() {
   return (
     <AppShell
       title="Obrigações Financeiras"
-      subtitle="Prepare, aprove, edite e compartilhe as obrigações com o cliente"
+      subtitle="Prepare, aprove, edite e compartilhe obrigações com o cliente"
       actions={
         <div className="flex items-center gap-2">
           <Badge variant="outline" className="text-xs border-primary/40 text-primary py-1 px-3">
@@ -226,7 +180,6 @@ export function ObrigacoesPage() {
       }
     >
       <div className="space-y-4">
-        {/* ABAS POR STATUS */}
         <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
           {[
             { id: "todas", label: "Todas" },
@@ -257,7 +210,6 @@ export function ObrigacoesPage() {
           ))}
         </div>
 
-        {/* GRID DE CARDS DAS OBRIGAÇÕES */}
         <div className="grid gap-4 md:grid-cols-2">
           {filtered.map((item) => (
             <div
@@ -270,6 +222,11 @@ export function ObrigacoesPage() {
                   <p className="text-xs text-muted-foreground mt-1">
                     {item.category} · comp. {item.competence} · vence {dateBR(item.due)}
                   </p>
+                  {item.propertyName && (
+                    <Badge variant="outline" className="text-[10px] border-primary/30 text-primary mt-1">
+                      <Building2 className="size-2.5 mr-1" /> {item.propertyName}
+                    </Badge>
+                  )}
                 </div>
                 <Badge
                   variant="outline"
@@ -292,7 +249,6 @@ export function ObrigacoesPage() {
                 </span>
               </div>
 
-              {/* DOCUMENTO ANEXADO */}
               {item.docName ? (
                 <div className="rounded-md bg-secondary/40 p-2.5 flex items-center justify-between text-xs">
                   <span className="flex items-center gap-2 text-foreground font-medium truncate">
@@ -305,10 +261,8 @@ export function ObrigacoesPage() {
                 </div>
               ) : null}
 
-              {/* BARRA DE AÇÕES (EDITAR, APAGAR, MUDAR STATUS) */}
               <div className="pt-2 border-t border-border/70 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
-                  {/* BOTÃO EDITAR */}
                   <Button
                     size="sm"
                     variant="outline"
@@ -317,8 +271,6 @@ export function ObrigacoesPage() {
                   >
                     <Pencil className="size-3.5" /> Editar
                   </Button>
-
-                  {/* BOTÃO EXCLUIR */}
                   <Button
                     size="sm"
                     variant="ghost"
@@ -329,24 +281,23 @@ export function ObrigacoesPage() {
                   </Button>
                 </div>
 
-                {/* BOTÃO MARCAR COMO PAGO / REABRIR */}
                 <Button
                   size="sm"
                   variant={item.status === "pago" ? "secondary" : "default"}
                   className="h-8 text-xs"
                   onClick={() => handleTogglePaid(item)}
                 >
-                  {item.status === "pago" ? "Reabrir como Pendente" : "Marcar como Pago"}
+                  {item.status === "pago" ? "Reabrir" : "Marcar Pago"}
                 </Button>
               </div>
             </div>
           ))}
 
-          {filtered.length === 0 ? (
+          {filtered.length === 0 && (
             <div className="col-span-2 panel p-12 text-center text-xs text-muted-foreground">
-              Nenhuma obrigação nesta aba.
+              Nenhuma obrigação registrada nesta aba.
             </div>
-          ) : null}
+          )}
         </div>
       </div>
 
@@ -355,11 +306,10 @@ export function ObrigacoesPage() {
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Editar Obrigação Financeira</DialogTitle>
-            <DialogDescription>Altere as informações da obrigação ou o status de pagamento.</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div className="space-y-1">
-              <Label>Título / Descrição</Label>
+              <Label>Título</Label>
               <Input value={formTitle} onChange={(e) => setFormTitle(e.target.value)} />
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -375,15 +325,11 @@ export function ObrigacoesPage() {
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
                 <Label>Competência</Label>
-                <Input
-                  value={formCompetence}
-                  onChange={(e) => setFormCompetence(e.target.value)}
-                  placeholder="08/2026"
-                />
+                <Input value={formCompetence} onChange={(e) => setFormCompetence(e.target.value)} />
               </div>
               <div className="space-y-1">
                 <Label>Status</Label>
-                <Select value={formStatus} onValueChange={(v) => setFormStatus(v as ObligationItem["status"])}>
+                <Select value={formStatus} onValueChange={(v: any) => setFormStatus(v)}>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
@@ -401,7 +347,7 @@ export function ObrigacoesPage() {
             <Button variant="outline" onClick={() => setEditingItem(null)}>
               Cancelar
             </Button>
-            <Button onClick={handleSaveEdit}>Salvar Alterações</Button>
+            <Button onClick={handleSaveEdit}>Salvar</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -414,9 +360,9 @@ export function ObrigacoesPage() {
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div className="space-y-1">
-              <Label>Título / Concessionária *</Label>
+              <Label>Título *</Label>
               <Input
-                placeholder="Ex: Guia DAS Simples Nacional ou Fatura BRK"
+                placeholder="Ex: Fatura BRK ou DAS"
                 value={formTitle}
                 onChange={(e) => setFormTitle(e.target.value)}
               />
@@ -455,11 +401,11 @@ export function ObrigacoesPage() {
                   visibleToClient: true,
                 };
                 saveObligations([newOb, ...obligations]);
-                toast.success("Obrigação criada!");
+                toast.success("Obrigação cadastrada!");
                 setCreateOpen(false);
               }}
             >
-              Criar Obrigação
+              Salvar
             </Button>
           </DialogFooter>
         </DialogContent>
