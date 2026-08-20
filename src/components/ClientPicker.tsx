@@ -37,7 +37,6 @@ export function ClientPicker() {
   const [q, setQ] = useState("");
   const [selectedSegment, setSelectedSegment] = useState<string>("todos");
 
-  // Estado para exclusão segura com modal
   const [clientToDelete, setClientToDelete] = useState<Client | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -75,13 +74,11 @@ export function ClientPicker() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 px-4 py-10 sm:px-8 relative overflow-hidden">
-      {/* Background glow */}
       <div className="absolute -left-20 -top-20 size-96 rounded-full bg-emerald-500/10 blur-3xl pointer-events-none" />
       <div className="absolute right-0 bottom-0 size-96 rounded-full bg-emerald-700/10 blur-3xl pointer-events-none" />
       <div className="absolute inset-0 bg-[linear-gradient(to_right,#1e293b10_1px,transparent_1px),linear-gradient(to_bottom,#1e293b10_1px,transparent_1px)] bg-[size:4rem_4rem] pointer-events-none" />
 
       <div className="relative z-10 mx-auto max-w-5xl space-y-8">
-        {/* HEADER SUPERIOR */}
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-6">
           <div className="flex items-center gap-3">
             <span className="flex size-10 items-center justify-center rounded-xl bg-emerald-500 text-slate-950 font-bold shadow-lg shadow-emerald-500/20">
@@ -109,7 +106,6 @@ export function ClientPicker() {
           </div>
         </header>
 
-        {/* BANNER DE BOAS-VINDAS */}
         <section className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-950/40 px-3 py-1 text-[11px] text-emerald-300">
@@ -128,7 +124,6 @@ export function ClientPicker() {
           </div>
         </section>
 
-        {/* MÉTRICAS RÁPIDAS DA CARTEIRA */}
         <section className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 backdrop-blur-sm">
             <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Carteira Ativa</p>
@@ -144,7 +139,6 @@ export function ClientPicker() {
           </div>
         </section>
 
-        {/* FILTROS E BUSCA */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
           <div className="relative flex-1 min-w-[16rem]">
             <Search className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
@@ -192,7 +186,6 @@ export function ClientPicker() {
           </div>
         </div>
 
-        {/* GRID DE CARDS DOS CLIENTES COM BOTÃO DE EXCLUIR */}
         <div className="grid gap-4 md:grid-cols-2">
           {list.map((c) => (
             <div
@@ -233,7 +226,6 @@ export function ClientPicker() {
                     {c.segment.toUpperCase()}
                   </Badge>
 
-                  {/* BOTÃO DE EXCLUIR CLIENTE (APENAS ADMIN/MASTER) */}
                   {(isMaster || user.role === "admin") && (
                     <Button
                       type="button"
@@ -252,7 +244,6 @@ export function ClientPicker() {
                 </div>
               </div>
 
-              {/* RODAPÉ DO CARD */}
               <div className="mt-4 pt-4 border-t border-slate-800/80 flex items-center justify-between text-xs">
                 <div className="flex items-center gap-3">
                   <span className="text-slate-400">
@@ -288,7 +279,6 @@ export function ClientPicker() {
         </div>
       </div>
 
-      {/* MODAL DE CONFIRMAÇÃO DE EXCLUSÃO SEGURA */}
       <AlertDialog open={!!clientToDelete} onOpenChange={(open) => !open && setClientToDelete(null)}>
         <AlertDialogContent className="bg-slate-900 border-slate-800 text-slate-100">
           <AlertDialogHeader>
