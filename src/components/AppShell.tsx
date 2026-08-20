@@ -5,9 +5,11 @@ import {
   ArrowLeftRight,
   ArrowUp,
   Barcode,
+  Bell,
   Boxes,
   Building2,
   CalendarDays,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   ClipboardList,
@@ -36,6 +38,7 @@ import {
   Sprout,
   Sun,
   Tags,
+  Trash2,
   TrendingDown,
   TrendingUp,
   Truck,
@@ -45,6 +48,7 @@ import {
 import { toast } from "sonner";
 import { useActiveClient } from "@/context/client-context";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/context/session-context";
@@ -53,7 +57,7 @@ import { ClientPicker } from "@/components/ClientPicker";
 import { useTheme } from "@/context/theme-context";
 import { useAuth, MASTER_EMAILS } from "@/context/auth-context";
 
-// COTAÇÕES ATUALIZADAS (BACEN / CEPEA / B3)
+// COTAÇÕES DE MERCADO
 const liveQuotes = [
   { id: "usd", name: "Dólar", code: "USD/BRL", price: "R$ 5,17", change: -0.9, unit: "Câmbio" },
   { id: "soja", name: "Soja", code: "Cepea/PR", price: "R$ 151,36", change: 0.81, unit: "sc 60kg" },
@@ -95,7 +99,7 @@ export function AppShell({
   const { loading: authLoading, session, signOut, fullName, isMaster, user: authUser, role } = useAuth();
   const navigate = useNavigate();
 
-  // TODOS OS MENUS INICIAM SEMPRE ABERTOS POR PADRÃO
+  // TODOS OS MENUS INICIAM SEMPRE ABERTOS
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     operacional: true,
     patrimonio: true,
@@ -108,6 +112,34 @@ export function AppShell({
   const toggleGroup = (id: string) => {
     setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }));
   };
+
+  // NOTIFICAÇÕES DO SISTEMA
+  const [notifications, setNotifications] = useState<any[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const saved = localStorage.getItem("agrobpo:system_notifications");
+      return saved
+        ? JSON.parse(saved)
+        : [
+            {
+              id: "n1",
+              title: "Nova solicitação de acesso",
+              message: "lucas.menezes@agrifinance.com.br aguarda revisão de checklist.",
+              time: "Hoje 07:45",
+              unread: true,
+            },
+            {
+              id: "n2",
+              title: "Conta Aprovada",
+              message: "marina@bpoflow.com.br foi ativada como Operador BPO.",
+              time: "Ontem 18:00",
+              unread: false,
+            },
+          ];
+    } catch {
+      return [];
+    }
+  });
 
   useEffect(() => {
     if (!authLoading && !session) void navigate({ to: "/auth", replace: true });
@@ -156,6 +188,8 @@ export function AppShell({
   }
 
   if (!chosen) return <ClientPicker />;
+
+  const unreadCount = notifications.filter((n) => n.unread).length;
 
   const navGroups: NavGroup[] = [
     {
@@ -218,7 +252,7 @@ export function AppShell({
       items: [
         {
           to: "/permissoes",
-          label: "Gestão de Usuários & Acesso",
+          label: "Governança & Acessos",
           icon: SlidersHorizontal,
           module: "permissoes",
           adminOnly: true,
@@ -229,7 +263,7 @@ export function AppShell({
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      {/* SIDEBAR COM O ÍCONE DA FOLHA VERDE ORIGINAL */}
+      {/* SIDEBAR COM A FOLHA VERDE */}
       <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-sidebar-border bg-sidebar lg:flex z-30 shadow-sm">
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-sidebar-border px-5">
           <Link to="/" className="flex items-center gap-3">
@@ -248,7 +282,7 @@ export function AppShell({
           ) : null}
         </div>
 
-        {/* NAVEGAÇÃO COM TODOS OS MENUS SEMPRE ABERTOS */}
+        {/* NAVEGAÇÃO EXPANDIDA POR PADRÃO */}
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-2.5">
           {navGroups.map((group) => {
             if (group.id === "admin" && !isMaster) return null;
@@ -360,6 +394,61 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-3">
+            {/* 🔔 CENTRAL DE NOTIFICAÇÕES */}
+            <Popover>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  className="relative rounded-lg border border-border p-2 text-muted-foreground hover:text-foreground transition-colors"
+                  title="Notificações do Sistema"
+                >
+                  <Bell className="size-4" />
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-rose-500 text-[10px] font-bold text-white">
+                      {unreadCount}
+                    </span>
+                  )}
+                </button>
+              </PopoverTrigger>
+              <PopoverContent className="w-80 p-0 shadow-xl border-border" align="end">
+                <div className="p-3 border-b border-border flex items-center justify-between bg-secondary/30">
+                  <p className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                    <Bell className="size-3.5 text-primary" /> Notificações de Acesso
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 text-[10px] px-1 text-muted-foreground"
+                    onClick={() => {
+                      setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
+                      try {
+                        localStorage.setItem(
+                          "agrobpo:system_notifications",
+                          JSON.stringify(notifications.map((n) => ({ ...n, unread: false }))),
+                        );
+                      } catch {}
+                    }}
+                  >
+                    Marcar como lidas
+                  </Button>
+                </div>
+                <div className="divide-y divide-border max-h-64 overflow-y-auto">
+                  {notifications.map((n) => (
+                    <div key={n.id} className={`p-3 text-xs space-y-1 ${n.unread ? "bg-primary/5" : ""}`}>
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-foreground">{n.title}</span>
+                        <span className="text-[10px] text-muted-foreground">{n.time}</span>
+                      </div>
+                      <p className="text-muted-foreground leading-relaxed">{n.message}</p>
+                    </div>
+                  ))}
+                  {notifications.length === 0 && (
+                    <p className="p-4 text-center text-xs text-muted-foreground">Nenhuma notificação recente.</p>
+                  )}
+                </div>
+              </PopoverContent>
+            </Popover>
+
             <button
               type="button"
               onClick={toggleTheme}
