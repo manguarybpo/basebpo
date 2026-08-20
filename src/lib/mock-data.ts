@@ -55,7 +55,9 @@ export type Entry = {
   status: "aberto" | "pago" | "atrasado";
   recurring?: string;
   indexed?: { commodity: string; qty: number };
-  attachment?: string;
+  attachment?: string | undefined;
+  isReconciled?: boolean;
+  reconciledAccount?: string | undefined;
 };
 
 export const entries: Entry[] = [
@@ -81,7 +83,7 @@ export type BankLine = {
   amount: number;
   account: string;
   suggestion?: { entryId: string; label: string; confidence: number };
-  kind?: "transfer" | "rule";
+  kind?: "transfer" | "rule" | "manual" | "match" | "import" | string;
   ruleName?: string;
 };
 

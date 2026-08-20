@@ -120,7 +120,15 @@ export function AppShell({
   const { client, clients, setClientId, chosen, clearClient, segment } = useActiveClient();
   const { user, can } = useSession();
   const { theme, toggleTheme } = useTheme();
-  const { loading: authLoading, session, signOut, fullName, isMaster, user: authUser, role } = useAuth();
+  const {
+    loading: authLoading,
+    session,
+    signOut,
+    fullName,
+    isMaster,
+    user: authUser,
+    approval,
+  } = useAuth();
   const navigate = useNavigate();
 
   // TODAS AS ABAS INICIAM FECHADAS POR PADRÃO
@@ -147,7 +155,7 @@ export function AppShell({
 
   const userEmail = (authUser?.email || "").toLowerCase().trim();
   const isMasterUser = isMaster || MASTER_EMAILS.includes(userEmail);
-  const isBlockedOrPending = !isMasterUser && (role === ("pendente" as any) || role === ("bloqueado" as any));
+  const isBlockedOrPending = !isMasterUser && approval !== null && approval !== "approved";
 
   if (authLoading || !session) {
     return (
@@ -167,8 +175,17 @@ export function AppShell({
           <div className="space-y-2">
             <h1 className="text-xl font-bold font-display text-white">Acesso Aguardando Liberação</h1>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Sua conta (<strong className="text-white font-mono">{userEmail}</strong>) foi registrada e aguarda
-              aprovação pelo Administrador Mestre.
+              {approval === "blocked" ? (
+                <>
+                  A conta <strong className="text-white font-mono">{userEmail}</strong> está bloqueada. Fale com o
+                  Administrador Mestre para reativar o acesso.
+                </>
+              ) : (
+                <>
+                  Sua conta (<strong className="text-white font-mono">{userEmail}</strong>) foi registrada e aguarda
+                  aprovação pelo Administrador Mestre.
+                </>
+              )}
             </p>
           </div>
           <Button

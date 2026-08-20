@@ -35,7 +35,7 @@ import {
 } from "@/components/ui/dialog";
 import { ClientAccessPanel } from "@/components/ClientAccessPanel";
 import { useAuth, MASTER_EMAILS } from "@/context/auth-context";
-import { fetchUsersWithRoles, type AccessUser } from "@/lib/remote";
+import { fetchUsersWithRoles, setUserApproval, setUserRole, type AccessUser } from "@/lib/remote";
 import { roleLabel, type Role } from "@/lib/roles";
 
 export const Route = createFileRoute("/permissoes")({
@@ -104,22 +104,31 @@ export function PermissoesPage() {
     );
   }
 
-  const handleUpdateRole = (userId: string, role: Role) => {
+  const handleUpdateRole = async (userId: string, role: Role) => {
+    const previous = usersList;
     setUsersList((prev) => prev.map((u) => (u.id === userId ? { ...u, role } : u)));
-    toast.success(`Papel alterado para "${roleLabel[role]}" com sucesso!`);
+    try {
+      await setUserRole(userId, role);
+      toast.success(`Papel alterado para "${roleLabel[role]}" com sucesso!`);
+    } catch {
+      setUsersList(previous);
+      toast.error("Não foi possível alterar o papel (somente contas mestres podem).");
+    }
   };
 
-  const handleToggleStatus = (userId: string) => {
-    setUsersList((prev) =>
-      prev.map((u) => {
-        if (u.id === userId) {
-          const nextStatus = u.status === "ativo" ? "bloqueado" : "ativo";
-          toast.success(`Usuário ${u.email} agora está ${nextStatus.toUpperCase()}`);
-          return { ...u, status: nextStatus };
-        }
-        return u;
-      }),
-    );
+  const handleToggleStatus = async (userId: string) => {
+    const target = usersList.find((u) => u.id === userId);
+    if (!target) return;
+    const nextStatus = target.status === "ativo" ? "bloqueado" : "ativo";
+    const previous = usersList;
+    setUsersList((prev) => prev.map((u) => (u.id === userId ? { ...u, status: nextStatus } : u)));
+    try {
+      await setUserApproval(userId, nextStatus === "ativo" ? "approved" : "blocked");
+      toast.success(`Usuário ${target.email} agora está ${nextStatus.toUpperCase()}`);
+    } catch {
+      setUsersList(previous);
+      toast.error("Não foi possível alterar o status (somente contas mestres podem).");
+    }
   };
 
   const handleCreateUser = () => {
@@ -258,7 +267,7 @@ export function PermissoesPage() {
                         <Select
                           value={u.role}
                           disabled={isUserMaster}
-                          onValueChange={(v) => handleUpdateRole(u.id, v as Role)}
+                          onValueChange={(v) => void handleUpdateRole(u.id, v as Role)}
                         >
                           <SelectTrigger className="h-8 w-36 text-xs">
                             <SelectValue />
@@ -290,7 +299,7 @@ export function PermissoesPage() {
                             size="sm"
                             variant={u.status === "ativo" ? "outline" : "default"}
                             className="h-8 text-xs"
-                            onClick={() => handleToggleStatus(u.id)}
+                            onClick={() => void handleToggleStatus(u.id)}
                           >
                             {u.status === "ativo" ? "Bloquear" : "Aprovar / Ativar"}
                           </Button>
