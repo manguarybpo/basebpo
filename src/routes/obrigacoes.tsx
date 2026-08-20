@@ -1,175 +1,469 @@
+import { useState, useMemo, useEffect } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useRef, useState } from "react";
-import { ClipboardList, Paperclip, Check, Eye } from "lucide-react";
+import {
+  Check,
+  CheckCircle2,
+  Clock,
+  Download,
+  Eye,
+  FileCheck2,
+  FilePlus,
+  Paperclip,
+  Pencil,
+  Plus,
+  Receipt,
+  Search,
+  Trash2,
+  UploadCloud,
+} from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
-import { ClientScopeNote } from "@/components/ClientScopeNote";
 import { useActiveClient } from "@/context/client-context";
-import { useSession } from "@/context/session-context";
-import { useOperacoes } from "@/context/operacoes-context";
 import { brl, dateBR } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export const Route = createFileRoute("/obrigacoes")({
   head: () => ({
     meta: [
-      { title: "Obrigações financeiras — BPO Flow" },
-      { name: "description", content: "Painel compartilhado entre BPO e cliente com tributos, folha e fornecedores a pagar, com boletos e notas fiscais anexados." },
-      { property: "og:title", content: "Obrigações financeiras — BPO Flow" },
-      { property: "og:description", content: "Aprove, anexe boletos e NFs e acompanhe o que vence em cada competência." },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
+      { title: "Obrigações Financeiras — BPO Flow" },
+      {
+        name: "description",
+        content: "Gestão, aprovação, edição e exclusão de obrigações e guias a pagar.",
+      },
     ],
   }),
   component: ObrigacoesPage,
 });
 
-const statusStyle: Record<string, string> = {
-  pendente: "border-warning/30 bg-warning/10 text-warning",
-  aprovado: "border-info/30 bg-info/10 text-info",
-  pago: "border-success/30 bg-success/10 text-success",
-  atrasado: "border-destructive/30 bg-destructive/10 text-destructive",
+export type ObligationItem = {
+  id: string;
+  clientId: string;
+  title: string;
+  category: "Tributo" | "Folha" | "Fornecedor" | "Financiamento" | "Taxa";
+  competence: string;
+  due: string;
+  amount: number;
+  status: "pendente" | "aprovado" | "pago" | "atrasado";
+  responsible: string;
+  visibleToClient: boolean;
+  docName?: string;
+  docKind?: "guia" | "boleto" | "nf" | "outro";
 };
 
-function ObrigacoesPage() {
-  const { scopedClientIds, clients, scope } = useActiveClient();
-  const { user } = useSession();
-  const { obligations, attachDoc, setObligationStatus } = useOperacoes();
-  const [tab, setTab] = useState("todas");
-  const fileRefs = useRef<Record<string, HTMLInputElement | null>>({});
-  const isClient = user.role === "cliente";
+export function ObrigacoesPage() {
+  const { client } = useActiveClient();
+  const storageKey = `agrobpo:obligations:${client.id}`;
 
-  const rows = obligations
-    .filter((o) => scopedClientIds.includes(o.clientId))
-    .filter((o) => (isClient ? o.visibleToClient : true))
-    .filter((o) => (tab === "todas" ? true : o.status === tab));
+  const [obligations, setObligations] = useState<ObligationItem[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const saved = localStorage.getItem(storageKey);
+      return saved
+        ? JSON.parse(saved)
+        : [
+            {
+              id: "ob-1",
+              clientId: client.id,
+              title: "Guia/tributo — BRK AMBIENTAL TOCANTINS S.A.",
+              category: "Fornecedor",
+              competence: "08/2026",
+              due: "2026-08-21",
+              amount: 263.97,
+              status: "pago",
+              responsible: client.name,
+              visibleToClient: true,
+              docName: "fatura BRK 8-2026.pdf",
+              docKind: "guia",
+            },
+            {
+              id: "ob-2",
+              clientId: client.id,
+              title: "Guia/tributo — Energisa Tocantins - Distribuidora de Energia S.A.",
+              category: "Fornecedor",
+              competence: "08/2026",
+              due: "2026-08-26",
+              amount: 378.37,
+              status: "pago",
+              responsible: client.name,
+              visibleToClient: true,
+              docName: "fatura_energisa_08_2026.pdf",
+              docKind: "guia",
+            },
+            {
+              id: "ob-3",
+              clientId: client.id,
+              title: "Boleto — Pronto Fibra Ltda",
+              category: "Fornecedor",
+              competence: "07/2026",
+              due: "2026-08-25",
+              amount: 119.9,
+              status: "pago",
+              responsible: client.name,
+              visibleToClient: true,
+              docName: "boleto_pronto_fibra.pdf",
+              docKind: "boleto",
+            },
+          ];
+    } catch {
+      return [];
+    }
+  });
 
-  const total = rows.filter((o) => o.status !== "pago").reduce((s, o) => s + o.amount, 0);
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved) setObligations(JSON.parse(saved));
+    } catch {}
+  }, [client.id, storageKey]);
+
+  const saveObligations = (updated: ObligationItem[]) => {
+    setObligations(updated);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(updated));
+    } catch {}
+  };
+
+  const [activeTab, setActiveTab] = useState<string>("todas");
+  const [editingItem, setEditingItem] = useState<ObligationItem | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+
+  // Form states para edição/criação
+  const [formTitle, setFormTitle] = useState("");
+  const [formCategory, setFormCategory] = useState<ObligationItem["category"]>("Fornecedor");
+  const [formAmount, setFormAmount] = useState("");
+  const [formDue, setFormDue] = useState("");
+  const [formCompetence, setFormCompetence] = useState("08/2026");
+  const [formStatus, setFormStatus] = useState<ObligationItem["status"]>("pendente");
+
+  const openEditModal = (item: ObligationItem) => {
+    setEditingItem(item);
+    setFormTitle(item.title);
+    setFormCategory(item.category);
+    setFormAmount(String(item.amount));
+    setFormDue(item.due);
+    setFormCompetence(item.competence);
+    setFormStatus(item.status);
+  };
+
+  const handleSaveEdit = () => {
+    if (!editingItem) return;
+    const updated = obligations.map((o) =>
+      o.id === editingItem.id
+        ? {
+            ...o,
+            title: formTitle.trim(),
+            category: formCategory,
+            amount: Number(formAmount) || o.amount,
+            due: formDue,
+            competence: formCompetence,
+            status: formStatus,
+          }
+        : o,
+    );
+    saveObligations(updated);
+    toast.success("Obrigação atualizada com sucesso!");
+    setEditingItem(null);
+  };
+
+  const handleDelete = (id: string) => {
+    const updated = obligations.filter((o) => o.id !== id);
+    saveObligations(updated);
+    toast.success("Obrigação excluída do sistema!");
+  };
+
+  const handleTogglePaid = (item: ObligationItem) => {
+    const nextStatus = item.status === "pago" ? "pendente" : "pago";
+    const updated = obligations.map((o) => (o.id === item.id ? { ...o, status: nextStatus } : o));
+    saveObligations(updated);
+    toast.success(nextStatus === "pago" ? "Marcada como paga!" : "Obrigação reaberta como pendente!");
+  };
+
+  const filtered = useMemo(() => {
+    if (activeTab === "pendentes") return obligations.filter((o) => o.status === "pendente");
+    if (activeTab === "aprovadas") return obligations.filter((o) => o.status === "aprovado");
+    if (activeTab === "atrasadas") return obligations.filter((o) => o.status === "atrasado");
+    if (activeTab === "pagas") return obligations.filter((o) => o.status === "pago");
+    return obligations;
+  }, [obligations, activeTab]);
+
+  const totalAberto = obligations.filter((o) => o.status !== "pago").reduce((s, o) => s + o.amount, 0);
 
   return (
     <AppShell
-      title="Obrigações financeiras"
-      subtitle={
-        isClient
-          ? "Acompanhe o que o BPO preparou para pagamento e os documentos anexados"
-          : "Prepare, aprove e compartilhe as obrigações com o cliente"
-      }
+      title="Obrigações Financeiras"
+      subtitle="Prepare, aprove, edite e compartilhe as obrigações com o cliente"
       actions={
-        <Badge variant="outline" className="gap-1 border-primary/40 text-primary">
-          <ClipboardList className="size-3" /> {brl(total)} em aberto
-        </Badge>
+        <div className="flex items-center gap-2">
+          <Badge variant="outline" className="text-xs border-primary/40 text-primary py-1 px-3">
+            {brl(totalAberto)} em aberto
+          </Badge>
+          <Button
+            size="sm"
+            onClick={() => {
+              setFormTitle("");
+              setFormAmount("");
+              setFormDue(new Date().toISOString().slice(0, 10));
+              setCreateOpen(true);
+            }}
+          >
+            <Plus className="size-4" /> Nova Obrigação
+          </Button>
+        </div>
       }
     >
-      <ClientScopeNote />
-      <Tabs value={tab} onValueChange={setTab} className="mb-4">
-        <TabsList>
-          <TabsTrigger value="todas">Todas</TabsTrigger>
-          <TabsTrigger value="pendente">Pendentes</TabsTrigger>
-          <TabsTrigger value="aprovado">Aprovadas</TabsTrigger>
-          <TabsTrigger value="atrasado">Atrasadas</TabsTrigger>
-          <TabsTrigger value="pago">Pagas</TabsTrigger>
-        </TabsList>
-      </Tabs>
+      <div className="space-y-4">
+        {/* ABAS POR STATUS */}
+        <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
+          {[
+            { id: "todas", label: "Todas" },
+            { id: "pendentes", label: "Pendentes" },
+            { id: "aprovadas", label: "Aprovadas" },
+            { id: "atrasadas", label: "Atrasadas" },
+            { id: "pagas", label: "Pagas" },
+          ].map((tab) => (
+            <Button
+              key={tab.id}
+              size="sm"
+              variant={activeTab === tab.id ? "default" : "outline"}
+              onClick={() => setActiveTab(tab.id)}
+              className={activeTab === tab.id ? "bg-emerald-600 hover:bg-emerald-700 text-white" : ""}
+            >
+              {tab.label} (
+              {
+                obligations.filter((o) =>
+                  tab.id === "todas"
+                    ? true
+                    : o.status === tab.id.slice(0, -1) ||
+                      (tab.id === "pagas" && o.status === "pago") ||
+                      (tab.id === "pendentes" && o.status === "pendente"),
+                ).length
+              }
+              )
+            </Button>
+          ))}
+        </div>
 
-      <div className="grid gap-3 lg:grid-cols-2">
-        {rows.map((o) => (
-          <article key={o.id} className="panel p-5">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <p className="font-medium">{o.title}</p>
-                <p className="text-xs text-muted-foreground">
-                  {o.category} · comp. {o.competence} · vence {dateBR(o.due)}
-                  {scope === "todos"
-                    ? ` · ${clients.find((c) => c.id === o.clientId)?.name ?? ""}`
-                    : ""}
-                </p>
-              </div>
-              <Badge variant="outline" className={statusStyle[o.status]}>
-                {o.status}
-              </Badge>
-            </div>
-            <p className="num mt-3 text-xl font-bold">{brl(o.amount)}</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Responsável: {o.responsible} ·{" "}
-              {o.visibleToClient ? (
-                <span className="inline-flex items-center gap-1 text-info">
-                  <Eye className="size-3" /> visível ao cliente
-                </span>
-              ) : (
-                "interno do BPO"
-              )}
-            </p>
-
-            <ul className="mt-3 space-y-1">
-              {o.docs.map((d) => (
-                <li
-                  key={d.name}
-                  className="flex items-center gap-2 rounded-md bg-secondary/40 px-3 py-1.5 text-xs"
+        {/* GRID DE CARDS DAS OBRIGAÇÕES */}
+        <div className="grid gap-4 md:grid-cols-2">
+          {filtered.map((item) => (
+            <div
+              key={item.id}
+              className="panel p-5 space-y-4 border border-border hover:border-primary/40 transition-all bg-card"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <h3 className="font-bold text-sm text-foreground leading-snug">{item.title}</h3>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {item.category} · comp. {item.competence} · vence {dateBR(item.due)}
+                  </p>
+                </div>
+                <Badge
+                  variant="outline"
+                  className={`text-[10px] uppercase font-bold px-2 py-0.5 ${
+                    item.status === "pago"
+                      ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/30"
+                      : item.status === "atrasado"
+                        ? "bg-destructive/10 text-destructive border-destructive/30"
+                        : "bg-amber-500/10 text-amber-600 border-amber-500/30"
+                  }`}
                 >
-                  <Paperclip className="size-3 text-primary" />
-                  <span className="flex-1 truncate">{d.name}</span>
-                  <Badge variant="outline" className="text-muted-foreground uppercase">
-                    {d.kind}
-                  </Badge>
-                </li>
-              ))}
-              {o.docs.length === 0 ? (
-                <li className="rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
-                  Nenhum boleto ou NF anexado
-                </li>
-              ) : null}
-            </ul>
+                  {item.status}
+                </Badge>
+              </div>
 
-            <div className="mt-3 flex flex-wrap gap-2">
-              <input
-                ref={(el) => {
-                  fileRefs.current[o.id] = el;
-                }}
-                type="file"
-                accept=".pdf,.xml,image/*"
-                className="hidden"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (!f) return;
-                  const kind = /nf|nota/i.test(f.name)
-                    ? "nf"
-                    : /boleto/i.test(f.name)
-                      ? "boleto"
-                      : "outro";
-                  attachDoc(o.id, { name: f.name, kind });
-                  toast.success(`${f.name} anexado à obrigação`);
-                  e.target.value = "";
-                }}
-              />
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => fileRefs.current[o.id]?.click()}
-              >
-                <Paperclip className="size-3.5" /> Anexar boleto/NF
-              </Button>
-              {!isClient && o.status !== "pago" ? (
+              <div className="flex items-center justify-between">
+                <p className="text-xl font-bold num text-foreground">{brl(item.amount)}</p>
+                <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+                  <Eye className="size-3 text-primary" /> visível ao cliente
+                </span>
+              </div>
+
+              {/* DOCUMENTO ANEXADO */}
+              {item.docName ? (
+                <div className="rounded-md bg-secondary/40 p-2.5 flex items-center justify-between text-xs">
+                  <span className="flex items-center gap-2 text-foreground font-medium truncate">
+                    <Paperclip className="size-3.5 text-primary shrink-0" />
+                    <span className="truncate">{item.docName}</span>
+                  </span>
+                  <Badge variant="secondary" className="text-[9px] uppercase">
+                    {item.docKind || "GUIA"}
+                  </Badge>
+                </div>
+              ) : null}
+
+              {/* BARRA DE AÇÕES (EDITAR, APAGAR, MUDAR STATUS) */}
+              <div className="pt-2 border-t border-border/70 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  {/* BOTÃO EDITAR */}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-8 text-xs gap-1.5"
+                    onClick={() => openEditModal(item)}
+                  >
+                    <Pencil className="size-3.5" /> Editar
+                  </Button>
+
+                  {/* BOTÃO EXCLUIR */}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 text-xs text-destructive hover:bg-destructive/10 gap-1.5"
+                    onClick={() => handleDelete(item.id)}
+                  >
+                    <Trash2 className="size-3.5" /> Excluir
+                  </Button>
+                </div>
+
+                {/* BOTÃO MARCAR COMO PAGO / REABRIR */}
                 <Button
                   size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setObligationStatus(o.id, o.status === "aprovado" ? "pago" : "aprovado");
-                    toast.success(o.status === "aprovado" ? "Baixa registrada" : "Obrigação aprovada");
-                  }}
+                  variant={item.status === "pago" ? "secondary" : "default"}
+                  className="h-8 text-xs"
+                  onClick={() => handleTogglePaid(item)}
                 >
-                  <Check className="size-3.5" />
-                  {o.status === "aprovado" ? "Marcar como paga" : "Aprovar"}
+                  {item.status === "pago" ? "Reabrir como Pendente" : "Marcar como Pago"}
                 </Button>
-              ) : null}
+              </div>
             </div>
-          </article>
-        ))}
-        {rows.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nenhuma obrigação neste filtro.</p>
-        ) : null}
+          ))}
+
+          {filtered.length === 0 ? (
+            <div className="col-span-2 panel p-12 text-center text-xs text-muted-foreground">
+              Nenhuma obrigação nesta aba.
+            </div>
+          ) : null}
+        </div>
       </div>
+
+      {/* MODAL DE EDIÇÃO */}
+      <Dialog open={!!editingItem} onOpenChange={(open) => !open && setEditingItem(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Editar Obrigação Financeira</DialogTitle>
+            <DialogDescription>Altere as informações da obrigação ou o status de pagamento.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div className="space-y-1">
+              <Label>Título / Descrição</Label>
+              <Input value={formTitle} onChange={(e) => setFormTitle(e.target.value)} />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <Label>Valor (R$)</Label>
+                <Input type="number" value={formAmount} onChange={(e) => setFormAmount(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label>Vencimento</Label>
+                <Input type="date" value={formDue} onChange={(e) => setFormDue(e.target.value)} />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <Label>Competência</Label>
+                <Input
+                  value={formCompetence}
+                  onChange={(e) => setFormCompetence(e.target.value)}
+                  placeholder="08/2026"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>Status</Label>
+                <Select value={formStatus} onValueChange={(v) => setFormStatus(v as ObligationItem["status"])}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="pendente">Pendente</SelectItem>
+                    <SelectItem value="aprovado">Aprovado</SelectItem>
+                    <SelectItem value="atrasado">Atrasado</SelectItem>
+                    <SelectItem value="pago">Pago</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditingItem(null)}>
+              Cancelar
+            </Button>
+            <Button onClick={handleSaveEdit}>Salvar Alterações</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* MODAL DE CRIAÇÃO */}
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Nova Obrigação Financeira</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div className="space-y-1">
+              <Label>Título / Concessionária *</Label>
+              <Input
+                placeholder="Ex: Guia DAS Simples Nacional ou Fatura BRK"
+                value={formTitle}
+                onChange={(e) => setFormTitle(e.target.value)}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <Label>Valor (R$) *</Label>
+                <Input placeholder="R$ 0,00" value={formAmount} onChange={(e) => setFormAmount(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label>Vencimento *</Label>
+                <Input type="date" value={formDue} onChange={(e) => setFormDue(e.target.value)} />
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCreateOpen(false)}>
+              Cancelar
+            </Button>
+            <Button
+              onClick={() => {
+                if (!formTitle.trim() || !formAmount) {
+                  toast.error("Preencha título e valor.");
+                  return;
+                }
+                const newOb: ObligationItem = {
+                  id: `ob-${Date.now()}`,
+                  clientId: client.id,
+                  title: formTitle.trim(),
+                  category: formCategory,
+                  competence: "08/2026",
+                  due: formDue || new Date().toISOString().slice(0, 10),
+                  amount: Number(formAmount.replace(/\D/g, "")) / 100 || 100,
+                  status: "pendente",
+                  responsible: client.name,
+                  visibleToClient: true,
+                };
+                saveObligations([newOb, ...obligations]);
+                toast.success("Obrigação criada!");
+                setCreateOpen(false);
+              }}
+            >
+              Criar Obrigação
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AppShell>
   );
 }

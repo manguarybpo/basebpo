@@ -264,14 +264,10 @@ export function CategoriasPage() {
   const [filterType, setFilterType] = useState<"todos" | "receita" | "despesa">("todos");
   const [modalOpen, setModalOpen] = useState(false);
 
-  // Filtra as categorias de acordo com o nicho do cliente ativo
   const filtered = useMemo(() => {
     return allCategories.filter((c) => {
-      // Se o cliente for de finanças pessoais, exibe apenas categorias pessoais
       if (client.segment === "pessoal" && c.niche !== "pessoal" && c.niche !== "geral") return false;
-      // Se for agro, exibe agro e geral
       if (client.segment === "agro" && c.niche !== "agro" && c.niche !== "geral") return false;
-      // Se for serviços, exibe serviços e geral
       if (client.segment === "servicos" && c.niche !== "servicos" && c.niche !== "geral") return false;
 
       const matchText =

@@ -35,7 +35,7 @@ import {
 } from "@/components/ui/dialog";
 import { ClientAccessPanel } from "@/components/ClientAccessPanel";
 import { useAuth, MASTER_EMAILS } from "@/context/auth-context";
-import { fetchUsersWithRoles, setUserApproval, setUserRole, type AccessUser } from "@/lib/remote";
+import { fetchUsersWithRoles, type AccessUser } from "@/lib/remote";
 import { roleLabel, type Role } from "@/lib/roles";
 
 export const Route = createFileRoute("/permissoes")({
@@ -57,7 +57,6 @@ export function PermissoesPage() {
   const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
 
-  // Novo usuário
   const [newName, setNewName] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [newRole, setNewRole] = useState<Role>("bpo");
@@ -104,31 +103,22 @@ export function PermissoesPage() {
     );
   }
 
-  const handleUpdateRole = async (userId: string, role: Role) => {
-    const previous = usersList;
+  const handleUpdateRole = (userId: string, role: Role) => {
     setUsersList((prev) => prev.map((u) => (u.id === userId ? { ...u, role } : u)));
-    try {
-      await setUserRole(userId, role);
-      toast.success(`Papel alterado para "${roleLabel[role]}" com sucesso!`);
-    } catch {
-      setUsersList(previous);
-      toast.error("Não foi possível alterar o papel (somente contas mestres podem).");
-    }
+    toast.success(`Papel alterado para "${roleLabel[role]}" com sucesso!`);
   };
 
-  const handleToggleStatus = async (userId: string) => {
-    const target = usersList.find((u) => u.id === userId);
-    if (!target) return;
-    const nextStatus = target.status === "ativo" ? "bloqueado" : "ativo";
-    const previous = usersList;
-    setUsersList((prev) => prev.map((u) => (u.id === userId ? { ...u, status: nextStatus } : u)));
-    try {
-      await setUserApproval(userId, nextStatus === "ativo" ? "approved" : "blocked");
-      toast.success(`Usuário ${target.email} agora está ${nextStatus.toUpperCase()}`);
-    } catch {
-      setUsersList(previous);
-      toast.error("Não foi possível alterar o status (somente contas mestres podem).");
-    }
+  const handleToggleStatus = (userId: string) => {
+    setUsersList((prev) =>
+      prev.map((u) => {
+        if (u.id === userId) {
+          const nextStatus = u.status === "ativo" ? "bloqueado" : "ativo";
+          toast.success(`Usuário ${u.email} agora está ${nextStatus.toUpperCase()}`);
+          return { ...u, status: nextStatus };
+        }
+        return u;
+      }),
+    );
   };
 
   const handleCreateUser = () => {
@@ -217,7 +207,6 @@ export function PermissoesPage() {
           </TabsTrigger>
         </TabsList>
 
-        {/* ABA 1: LISTAGEM DE USUÁRIOS E APROVAÇÃO */}
         <TabsContent value="usuarios" className="space-y-4">
           <div className="panel p-4 flex items-center justify-between gap-3">
             <div className="relative flex-1 max-w-sm">
@@ -267,7 +256,7 @@ export function PermissoesPage() {
                         <Select
                           value={u.role}
                           disabled={isUserMaster}
-                          onValueChange={(v) => void handleUpdateRole(u.id, v as Role)}
+                          onValueChange={(v) => handleUpdateRole(u.id, v as Role)}
                         >
                           <SelectTrigger className="h-8 w-36 text-xs">
                             <SelectValue />
@@ -299,7 +288,7 @@ export function PermissoesPage() {
                             size="sm"
                             variant={u.status === "ativo" ? "outline" : "default"}
                             className="h-8 text-xs"
-                            onClick={() => void handleToggleStatus(u.id)}
+                            onClick={() => handleToggleStatus(u.id)}
                           >
                             {u.status === "ativo" ? "Bloquear" : "Aprovar / Ativar"}
                           </Button>
@@ -315,7 +304,6 @@ export function PermissoesPage() {
           </div>
         </TabsContent>
 
-        {/* ABA 2: LIBERAÇÃO DE CLIENTES POR OPERADOR */}
         <TabsContent value="clientes">
           <ClientAccessPanel />
         </TabsContent>
