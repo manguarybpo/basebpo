@@ -156,7 +156,6 @@ export const defaultRolePermissions: PermissionMatrix = {
   ],
 };
 
-/** Sempre garantido para o admin, para não haver bloqueio total da conta. */
 export const lockedForAdmin: ModuleId[] = ["cockpit", "permissoes"];
 
 export const roleLabel: Record<Role, string> = {
@@ -171,7 +170,6 @@ export type UserProfile = {
   initials: string;
   email: string;
   role: Role;
-  /** null = acesso a todos os clientes da carteira */
   clientIds: string[] | null;
 };
 
@@ -200,25 +198,8 @@ export const users: UserProfile[] = [
     role: "cliente",
     clientIds: ["prod-jm-oliveira"],
   },
-  {
-    id: "u-cliente-pj",
-    name: "Mercantil Boa Praça (PJ)",
-    initials: "MB",
-    email: "financeiro@boapraca.com.br",
-    role: "cliente",
-    clientIds: ["mercantil-boa-praca"],
-  },
-  {
-    id: "u-cliente-mei",
-    name: "Ana B. Farias (PF)",
-    initials: "AF",
-    email: "ana@anafarias.design",
-    role: "cliente",
-    clientIds: ["ana-farias-design"],
-  },
 ];
 
-// FUNÇÃO RESTAURADA QUE ESTAVA FALTANDO
 export function canAccess(matrix: PermissionMatrix, role: Role, moduleId: ModuleId): boolean {
   if (role === "admin" && lockedForAdmin.includes(moduleId)) return true;
   return (matrix[role] || []).includes(moduleId);
