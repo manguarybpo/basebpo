@@ -141,7 +141,7 @@ export function ObrigacoesPage() {
   };
 
   const handleTogglePaid = (item: ObligationItem) => {
-    const nextStatus = item.status === "pago" ? "pendente" : "pago";
+    const nextStatus: ObligationItem["status"] = item.status === "pago" ? "pendente" : "pago";
     const updated = obligations.map((o) => (o.id === item.id ? { ...o, status: nextStatus } : o));
     saveObligations(updated);
     toast.success(nextStatus === "pago" ? "Marcada como paga!" : "Reaberta como pendente!");
