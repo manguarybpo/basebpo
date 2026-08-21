@@ -214,6 +214,19 @@ function PainelPage() {
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="num text-sm font-semibold">{brl(d.valor)}</span>
+                  <AvisarCliente
+                    clientId={d.clientId}
+                    item={{
+                      clientName: nome(d.clientId),
+                      title: d.emissor ? `${d.tipo} — ${d.emissor}` : d.arquivo,
+                      amount: d.valor,
+                      due: /^\d{4}-\d{2}-\d{2}$/.test(d.vencimento) ? d.vencimento : addDays(5),
+                      digitable: d.linhaDigitavel || undefined,
+                      docName: d.arquivo,
+                    }}
+                    timing="documento"
+                    label="Avisar"
+                  />
                   <Button size="sm" onClick={() => encaminhar(d)}>
                     <Send className="size-3.5" /> Encaminhar
                   </Button>
