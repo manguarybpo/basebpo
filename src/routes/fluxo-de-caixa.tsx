@@ -1,222 +1,200 @@
+import { useState, useMemo } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
 import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { FlaskConical } from "lucide-react";
+  ArrowDownLeft,
+  ArrowUpRight,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  LineChart as LineChartIcon,
+  RefreshCw,
+  Sliders,
+  Sparkles,
+  TrendingUp,
+} from "lucide-react";
+import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
+import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
-import { cashflow } from "@/lib/mock-data";
-import { brl, brlCompact, num, shortDateBR } from "@/lib/format";
+import { useActiveClient } from "@/context/client-context";
+import { brl, dateBR } from "@/lib/format";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Slider } from "@/components/ui/slider";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export const Route = createFileRoute("/fluxo-de-caixa")({
   head: () => ({
     meta: [
-      { title: "Fluxo de caixa projetado e simulador — AgroBPO Flow" },
+      { title: "Fluxo de Caixa Projetado — BPO Flow" },
       {
         name: "description",
-        content:
-          "Curva de saldo diária, semanal e mensal com simulação What-If de cotações de commodities e atrasos em recebimentos.",
-      },
-      { property: "og:title", content: "Fluxo de caixa projetado — AgroBPO Flow" },
-      {
-        property: "og:description",
-        content: "Projete o caixa e simule cenários de oscilação de preços e inadimplência.",
+        content: "Curva de saldo projetado, simulação de cenários e análise de liquidez.",
       },
     ],
   }),
-  component: FluxoCaixa,
+  component: FluxoDeCaixaPage,
 });
 
-function FluxoCaixa() {
-  const [visao, setVisao] = useState("diario");
-  const [cotacao, setCotacao] = useState([0]);
-  const [atraso, setAtraso] = useState([0]);
+export function FluxoDeCaixaPage() {
+  const { client } = useActiveClient();
 
-  const data = useMemo(() => {
-    const fatorCot = 1 + (cotacao[0] ?? 0) / 100;
-    const fatorAtraso = 1 - (atraso[0] ?? 0) / 100;
-    let acc = 0;
-    return cashflow.map((p) => {
-      const entradas = p.entradas * fatorCot * fatorAtraso;
-      acc += entradas - p.saidas;
+  // Simulador What-If
+  const [inadimplenciaSimulada, setInadimplenciaSimulada] = useState(0); // % de atraso
+  const [variacaoCommodity, setVariacaoCommodity] = useState(0); // % de oscilação
+
+  const baseFlow = useMemo(() => {
+    return [
+      { dia: "21/08", entradas: 3500, saidas: 1200, saldo: 24300 },
+      { dia: "22/08", entradas: 1200, saidas: 850, saldo: 24650 },
+      { dia: "23/08", entradas: 0, saidas: 300, saldo: 24350 },
+      { dia: "24/08", entradas: 5800, saidas: 2100, saldo: 28050 },
+      { dia: "25/08", entradas: 18000, saidas: 4500, saldo: 41550 },
+      { dia: "26/08", entradas: 2200, saidas: 1800, saldo: 41950 },
+      { dia: "27/08", entradas: 4100, saidas: 3200, saldo: 42850 },
+      { dia: "28/08", entradas: 9500, saidas: 5100, saldo: 47250 },
+      { dia: "29/08", entradas: 0, saidas: 600, saldo: 46650 },
+      { dia: "30/08", entradas: 12000, saidas: 8400, saldo: 50250 },
+    ];
+  }, []);
+
+  const simulatedFlow = useMemo(() => {
+    return baseFlow.map((item) => {
+      const entradasAjustadas = item.entradas * (1 - inadimplenciaSimulada / 100) * (1 + variacaoCommodity / 100);
       return {
-        label: shortDateBR(p.date),
-        base: p.saldo,
-        cenario: Math.round(p.saldo + (entradas - p.entradas)),
-        entradas: Math.round(entradas),
-        saidas: -p.saidas,
+        ...item,
+        entradas: entradasAjustadas,
+        saldo: item.saldo + (entradasAjustadas - item.entradas),
       };
     });
-  }, [cotacao, atraso]);
+  }, [baseFlow, inadimplenciaSimulada, variacaoCommodity]);
 
-  const saldoFinal = data[data.length - 1]!;
-  const delta = saldoFinal.cenario - saldoFinal.base;
-  const menor = data.reduce((m, d) => (d.cenario < m.cenario ? d : m), data[0]!);
+  const exportReport = () => {
+    toast.success("Relatório de Fluxo de Caixa exportado com sucesso!");
+  };
 
   return (
     <AppShell
-      title="Fluxo de caixa projetado"
-      subtitle="Curva de saldo e simulador de cenários What-If"
+      title="Fluxo de Caixa Projetado"
+      subtitle={`Curva de liquidez e projeção diária · Cliente: ${client.name}`}
       actions={
-        <Tabs value={visao} onValueChange={setVisao}>
-          <TabsList>
-            <TabsTrigger value="diario">Diário</TabsTrigger>
-            <TabsTrigger value="semanal">Semanal</TabsTrigger>
-            <TabsTrigger value="mensal">Mensal</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="outline" onClick={exportReport}>
+            <Download className="size-4 mr-1" /> Exportar Relatório
+          </Button>
+        </div>
       }
     >
-      <section className="grid gap-4 sm:grid-cols-3">
-        <Card label="Saldo projetado no fim do horizonte" value={brl(saldoFinal.cenario)} />
-        <Card
-          label="Impacto do cenário simulado"
-          value={`${delta >= 0 ? "+" : ""}${brl(delta)}`}
-          tone={delta >= 0 ? "success" : "destructive"}
-        />
-        <Card label={`Menor saldo (${menor.label})`} value={brl(menor.cenario)} tone="warning" />
-      </section>
-
-      <section className="panel mt-4 p-5">
-        <h2 className="mb-4 text-sm font-semibold">Curva de saldo — {visao}</h2>
-        <div className="h-72">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={data}>
-              <defs>
-                <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--color-primary)" stopOpacity={0.45} />
-                  <stop offset="100%" stopColor="var(--color-primary)" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
-              <XAxis dataKey="label" stroke="var(--color-muted-foreground)" fontSize={12} />
-              <YAxis
-                stroke="var(--color-muted-foreground)"
-                fontSize={12}
-                tickFormatter={(v) => brlCompact(Number(v))}
-              />
-              <Tooltip
-                formatter={(v: number) => brl(v)}
-                contentStyle={{
-                  background: "var(--color-popover)",
-                  border: "1px solid var(--color-border)",
-                  borderRadius: 8,
-                  color: "var(--color-popover-foreground)",
-                }}
-              />
-              <Area
-                type="monotone"
-                dataKey="base"
-                stroke="var(--color-muted-foreground)"
-                strokeDasharray="4 4"
-                fill="none"
-                name="Cenário base"
-              />
-              <Area
-                type="monotone"
-                dataKey="cenario"
-                stroke="var(--color-primary)"
-                strokeWidth={2}
-                fill="url(#g)"
-                name="Cenário simulado"
-              />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
-      </section>
-
-      <section className="mt-4 grid gap-4 lg:grid-cols-[1fr_1.4fr]">
-        <div className="panel p-5">
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <FlaskConical className="size-4 text-accent" /> Simulador What-If
-          </h2>
-          <div className="mt-5 space-y-6">
+      <div className="space-y-6">
+        {/* GRÁFICO DA CURVA DE SALDO DIÁRIO */}
+        <div className="panel p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
             <div>
-              <Label className="mb-2 flex justify-between text-xs">
-                <span>Oscilação das cotações de commodities</span>
-                <span className="num text-foreground">
-                  {(cotacao[0] ?? 0) > 0 ? "+" : ""}
-                  {num(cotacao[0] ?? 0, 0)}%
-                </span>
-              </Label>
-              <Slider min={-30} max={30} step={1} value={cotacao} onValueChange={setCotacao} />
+              <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                <LineChartIcon className="size-4 text-emerald-500" /> Curva de Liquidez Diária (Projeção 30 Dias)
+              </h3>
+              <p className="text-xs text-muted-foreground">Saldo acumulado previsto dia a dia</p>
             </div>
-            <div>
-              <Label className="mb-2 flex justify-between text-xs">
-                <span>Atraso / inadimplência em recebimentos</span>
-                <span className="num text-foreground">{num(atraso[0] ?? 0, 0)}%</span>
-              </Label>
-              <Slider min={0} max={50} step={1} value={atraso} onValueChange={setAtraso} />
-            </div>
-            <p className="rounded-md border border-border bg-surface-2 p-3 text-xs text-muted-foreground">
-              Ajuste os controles para ver o impacto imediato na curva de saldo e no menor saldo do
-              período.
-            </p>
+            <Badge variant="outline" className="text-xs text-emerald-600 border-emerald-500/30">
+              Projeção Segura
+            </Badge>
           </div>
-        </div>
 
-        <div className="panel p-5">
-          <h2 className="mb-4 text-sm font-semibold">Entradas × saídas projetadas</h2>
-          <div className="h-64">
+          <div className="h-72 w-full pt-2">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data} stackOffset="sign">
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
-                <XAxis dataKey="label" stroke="var(--color-muted-foreground)" fontSize={12} />
-                <YAxis
-                  stroke="var(--color-muted-foreground)"
-                  fontSize={12}
-                  tickFormatter={(v) => brlCompact(Number(v))}
-                />
+              <AreaChart data={simulatedFlow} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="colorSaldo" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.4} />
+                    <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
+                <XAxis dataKey="dia" tick={{ fontSize: 11 }} />
+                <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `R$${v / 1000}k`} />
                 <Tooltip
-                  formatter={(v: number) => brl(Math.abs(v))}
+                  formatter={(val: any) => [brl(Number(val)), "Saldo Previsto"]}
                   contentStyle={{
-                    background: "var(--color-popover)",
-                    border: "1px solid var(--color-border)",
-                    borderRadius: 8,
-                    color: "var(--color-popover-foreground)",
+                    backgroundColor: "rgba(15, 23, 42, 0.95)",
+                    borderRadius: "8px",
+                    border: "none",
+                    color: "#fff",
+                    fontSize: "12px",
                   }}
                 />
-                <Bar dataKey="entradas" fill="var(--color-primary)" name="Entradas" radius={[3, 3, 0, 0]} />
-                <Bar dataKey="saidas" fill="var(--color-accent)" name="Saídas" radius={[0, 0, 3, 3]} />
-              </BarChart>
+                <Area
+                  type="monotone"
+                  dataKey="saldo"
+                  stroke="#10b981"
+                  strokeWidth={2.5}
+                  fillOpacity={1}
+                  fill="url(#colorSaldo)"
+                />
+              </AreaChart>
             </ResponsiveContainer>
           </div>
         </div>
-      </section>
-    </AppShell>
-  );
-}
 
-function Card({
-  label,
-  value,
-  tone = "primary",
-}: {
-  label: string;
-  value: string;
-  tone?: "primary" | "success" | "warning" | "destructive";
-}) {
-  const tones = {
-    primary: "text-foreground",
-    success: "text-success",
-    warning: "text-warning",
-    destructive: "text-destructive",
-  } as const;
-  return (
-    <div className="panel p-5">
-      <p className="text-xs tracking-wide text-muted-foreground uppercase">{label}</p>
-      <p className={`num mt-2 text-2xl font-bold ${tones[tone]}`}>{value}</p>
-    </div>
+        {/* SIMULADOR DE CENÁRIOS WHAT-IF */}
+        <div className="panel p-5 space-y-4 border-l-4 border-amber-500">
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
+                <Sliders className="size-4 text-amber-500" /> Simulador de Cenários "What-If"
+              </h4>
+              <p className="text-xs text-muted-foreground">
+                Simule o impacto de atrasos de clientes ou oscilação de commodities no caixa
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-xs h-7"
+              onClick={() => {
+                setInadimplenciaSimulada(0);
+                setVariacaoCommodity(0);
+              }}
+            >
+              <RefreshCw className="size-3 mr-1" /> Resetar
+            </Button>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 pt-2">
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-xs font-semibold">
+                <span>Inadimplência / Atraso nos Recebíveis:</span>
+                <span className="text-destructive font-bold">{inadimplenciaSimulada}%</span>
+              </div>
+              <input
+                type="range"
+                min="0"
+                max="50"
+                step="5"
+                value={inadimplenciaSimulada}
+                onChange={(e) => setInadimplenciaSimulada(Number(e.target.value))}
+                className="w-full accent-amber-500 cursor-pointer"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-xs font-semibold">
+                <span>Oscilação de Preços / Câmbio:</span>
+                <span className={`font-bold ${variacaoCommodity >= 0 ? "text-emerald-600" : "text-destructive"}`}>
+                  {variacaoCommodity > 0 ? `+${variacaoCommodity}%` : `${variacaoCommodity}%`}
+                </span>
+              </div>
+              <input
+                type="range"
+                min="-30"
+                max="30"
+                step="5"
+                value={variacaoCommodity}
+                onChange={(e) => setVariacaoCommodity(Number(e.target.value))}
+                className="w-full accent-primary cursor-pointer"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    </AppShell>
   );
 }
