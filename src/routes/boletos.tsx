@@ -107,8 +107,6 @@ export function BoletosPage() {
 
   const [tab, setTab] = useState("todos");
   const [search, setSearch] = useState("");
-
-  // Modais de Criação e Edição
   const [createOpen, setCreateOpen] = useState(false);
   const [editingBoleto, setEditingBoleto] = useState<BoletoItem | null>(null);
 
@@ -121,11 +119,10 @@ export function BoletosPage() {
   const [status, setStatus] = useState<BoletoItem["status"]>("a_pagar");
   const [selectedPropId, setSelectedPropId] = useState("");
 
-  // UNIFICA OS BOLETOS CADASTRADOS COM AS CONTAS DE IMÓVEIS
+  // UNIFICA OS BOLETOS CADASTRADOS COM AS CONTAS DE IMÓVEIS PRESERVANDO STATUS PAGO
   const allBoletos = useMemo(() => {
     const list: BoletoItem[] = [...boletosList];
 
-    // Inclui despesas dos imóveis deste cliente como boletos virtuais se não existirem na lista
     properties.forEach((prop) => {
       (prop.expenses || []).forEach((exp: any) => {
         const fakeId = `prop-bol-${prop.id}-${exp.id}`;
@@ -165,7 +162,22 @@ export function BoletosPage() {
 
   const totalAberto = filtered.filter((b) => b.status !== "pago").reduce((s, b) => s + b.amount, 0);
 
-  // Ações de Salvar / Editar / Excluir
+  // 🌟 MARCAR PAGO COM PERSISTÊNCIA REAL
+  const handleTogglePaid = (b: BoletoItem) => {
+    const nextStatus: BoletoItem["status"] = b.status === "pago" ? "a_pagar" : "pago";
+    const exists = boletosList.some((item) => item.id === b.id);
+    let updated: BoletoItem[];
+
+    if (exists) {
+      updated = boletosList.map((item) => (item.id === b.id ? { ...item, status: nextStatus } : item));
+    } else {
+      updated = [{ ...b, status: nextStatus }, ...boletosList];
+    }
+
+    saveBoletos(updated);
+    toast.success(nextStatus === "pago" ? `Boleto "${b.payee}" marcado como PAGO!` : `Boleto reaberto como A PAGAR!`);
+  };
+
   const handleSaveBoleto = () => {
     if (!payee.trim() || !amount) {
       toast.error("Preencha o favorecido e o valor.");
@@ -176,20 +188,40 @@ export function BoletosPage() {
     const propObj = properties.find((p) => p.id === selectedPropId);
 
     if (editingBoleto) {
-      const updated = boletosList.map((b) =>
-        b.id === editingBoleto.id
-          ? {
-              ...b,
-              payee: payee.trim(),
-              bank,
-              digitable: digitable.trim() || b.digitable,
-              due,
-              amount: finalAmount,
-              status,
-              propertyName: propObj?.name || b.propertyName,
-            }
-          : b,
-      );
+      const exists = boletosList.some((item) => item.id === editingBoleto.id);
+      let updated: BoletoItem[];
+
+      if (exists) {
+        updated = boletosList.map((b) =>
+          b.id === editingBoleto.id
+            ? {
+                ...b,
+                payee: payee.trim(),
+                bank,
+                digitable: digitable.trim() || b.digitable,
+                due,
+                amount: finalAmount,
+                status,
+                propertyName: propObj?.name || b.propertyName,
+              }
+            : b,
+        );
+      } else {
+        updated = [
+          {
+            ...editingBoleto,
+            payee: payee.trim(),
+            bank,
+            digitable: digitable.trim() || editingBoleto.digitable,
+            due,
+            amount: finalAmount,
+            status,
+            propertyName: propObj?.name || editingBoleto.propertyName,
+          },
+          ...boletosList,
+        ];
+      }
+
       saveBoletos(updated);
       toast.success("Boleto atualizado com sucesso!");
       setEditingBoleto(null);
@@ -233,13 +265,6 @@ export function BoletosPage() {
     const updated = boletosList.filter((b) => b.id !== id);
     saveBoletos(updated);
     toast.success("Boleto excluído com sucesso!");
-  };
-
-  const handleTogglePaid = (b: BoletoItem) => {
-    const nextStatus = b.status === "pago" ? "a_pagar" : "pago";
-    const updated = boletosList.map((item) => (item.id === b.id ? { ...item, status: nextStatus } : item));
-    saveBoletos(updated);
-    toast.success(nextStatus === "pago" ? "Marcado como pago!" : "Reaberto como a pagar!");
   };
 
   return (
@@ -321,7 +346,6 @@ export function BoletosPage() {
 
               <p className="num text-2xl font-bold text-foreground">{brl(b.amount)}</p>
 
-              {/* LINHA DIGITÁVEL */}
               <div className="rounded-md bg-secondary/50 p-2.5 text-xs font-mono break-all flex items-center justify-between gap-2">
                 <span className="truncate">{b.digitable}</span>
                 <Button
@@ -337,7 +361,6 @@ export function BoletosPage() {
                 </Button>
               </div>
 
-              {/* AÇÕES: EDITAR, EXCLUIR, WHATSAPP, MARCAR PAGO */}
               <div className="pt-2 border-t border-border flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <Button size="sm" variant="outline" className="h-8 text-xs gap-1" onClick={() => openEditModal(b)}>
@@ -375,7 +398,7 @@ export function BoletosPage() {
                   <Button
                     size="sm"
                     variant={b.status === "pago" ? "secondary" : "default"}
-                    className="h-8 text-xs"
+                    className={`h-8 text-xs font-bold ${b.status === "pago" ? "bg-secondary" : "bg-emerald-600 hover:bg-emerald-700 text-white"}`}
                     onClick={() => handleTogglePaid(b)}
                   >
                     {b.status === "pago" ? "Reabrir" : "Marcar Pago"}
@@ -393,7 +416,7 @@ export function BoletosPage() {
         </div>
       </div>
 
-      {/* MODAL DE CRIAÇÃO / EDIÇÃO DE BOLETO */}
+      {/* MODAL DE EDIÇÃO */}
       <Dialog
         open={createOpen || !!editingBoleto}
         onOpenChange={(open) => {
