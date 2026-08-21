@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CalendarClock, FileWarning, GaugeCircle, Send } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
+import { AvisarCliente } from "@/components/AvisarCliente";
 import { ClientScopeNote } from "@/components/ClientScopeNote";
 import { useActiveClient } from "@/context/client-context";
 import { useSession } from "@/context/session-context";
