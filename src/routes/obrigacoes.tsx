@@ -87,6 +87,7 @@ export function ObrigacoesPage() {
   const prefsKey = `agrobpo:client_prefs:${client.id}`;
   const templateKey = `agrobpo:notice_template:${client.id}`;
   const propsKey = `agrobpo:properties:${client.id}`;
+  const entriesKey = `agrobpo:entries:${client.id}`;
 
   const [obligations, setObligations] = useState<ObligationItem[]>(() => {
     if (typeof window === "undefined") return [];
@@ -183,15 +184,18 @@ export function ObrigacoesPage() {
     } catch {}
   };
 
-  // UNIFICAÇÃO COM AS DESPESAS DOS IMÓVEIS DESTE CLIENTE
+  // UNIFICAÇÃO COM PRECEDÊNCIA CORRETA
   const allObligations = useMemo(() => {
     const list: ObligationItem[] = [...obligations];
 
     properties.forEach((prop) => {
       (prop.expenses || []).forEach((exp: any) => {
         const fakeId = `prop-ob-${prop.id}-${exp.id}`;
+        // Só adiciona se o item ainda não foi modificado/salvo no array obligations
         const alreadyExists = list.some(
-          (o) => o.id === fakeId || (o.title.includes(exp.description) && o.amount === exp.amount),
+          (o) =>
+            o.id === fakeId ||
+            (o.title.includes(exp.description) && o.amount === exp.amount && o.propertyName === prop.name),
         );
         if (!alreadyExists) {
           list.push({
@@ -218,7 +222,7 @@ export function ObrigacoesPage() {
   const [editingItem, setEditingItem] = useState<ObligationItem | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
 
-  // Form states para edição/criação
+  // Form states
   const [formTitle, setFormTitle] = useState("");
   const [formCategory, setFormCategory] = useState("Fornecedor");
   const [formAmount, setFormAmount] = useState("");
@@ -244,20 +248,40 @@ export function ObrigacoesPage() {
     const finalAmount = Number(formAmount.replace(/\D/g, "")) / 100 || Number(formAmount) || editingItem.amount;
     const propObj = properties.find((p) => p.id === selectedPropId);
 
-    const updated = obligations.map((o) =>
-      o.id === editingItem.id
-        ? {
-            ...o,
-            title: formTitle.trim(),
-            category: formCategory,
-            amount: finalAmount,
-            due: formDue,
-            competence: formCompetence,
-            status: formStatus,
-            propertyName: propObj?.name || o.propertyName,
-          }
-        : o,
-    );
+    const exists = obligations.some((o) => o.id === editingItem.id);
+    let updated: ObligationItem[];
+
+    if (exists) {
+      updated = obligations.map((o) =>
+        o.id === editingItem.id
+          ? {
+              ...o,
+              title: formTitle.trim(),
+              category: formCategory,
+              amount: finalAmount,
+              due: formDue,
+              competence: formCompetence,
+              status: formStatus,
+              propertyName: propObj?.name || o.propertyName,
+            }
+          : o,
+      );
+    } else {
+      updated = [
+        {
+          ...editingItem,
+          title: formTitle.trim(),
+          category: formCategory,
+          amount: finalAmount,
+          due: formDue,
+          competence: formCompetence,
+          status: formStatus,
+          propertyName: propObj?.name || editingItem.propertyName,
+        },
+        ...obligations,
+      ];
+    }
+
     saveObligations(updated);
     toast.success("Obrigação atualizada com sucesso!");
     setEditingItem(null);
@@ -269,11 +293,53 @@ export function ObrigacoesPage() {
     toast.success("Obrigação excluída do sistema!");
   };
 
+  // MARCAR PAGO COM PERSISTÊNCIA REAL
   const handleTogglePaid = (item: ObligationItem) => {
-    const nextStatus = item.status === "pago" ? "pendente" : "pago";
-    const updated = obligations.map((o) => (o.id === item.id ? { ...o, status: nextStatus } : o));
+    const nextStatus: ObligationItem["status"] = item.status === "pago" ? "pendente" : "pago";
+
+    const exists = obligations.some((o) => o.id === item.id);
+    let updated: ObligationItem[];
+
+    if (exists) {
+      updated = obligations.map((o) => (o.id === item.id ? { ...o, status: nextStatus } : o));
+    } else {
+      updated = [{ ...item, status: nextStatus }, ...obligations];
+    }
+
     saveObligations(updated);
-    toast.success(nextStatus === "pago" ? "Marcada como paga!" : "Reaberta como pendente!");
+
+    // Se marcou como pago, cria ou atualiza também o lançamento correspondente para refletir na conciliação e no DRE
+    if (nextStatus === "pago") {
+      try {
+        const entriesRaw = localStorage.getItem(entriesKey);
+        const curEntries = entriesRaw ? JSON.parse(entriesRaw) : [];
+        const entryId = `entry-from-ob-${item.id}`;
+        const alreadyHasEntry = curEntries.some(
+          (e: any) => e.id === entryId || (e.description === item.title && e.amount === item.amount),
+        );
+
+        if (!alreadyHasEntry) {
+          const newEntry = {
+            id: entryId,
+            clientId: client.id,
+            type: "pagar",
+            description: item.title,
+            counterparty: item.responsible || client.name,
+            category: item.category || "Imóvel / Moradia",
+            costCenter: item.propertyName || "Geral",
+            due: item.due,
+            amount: item.amount,
+            status: "pago",
+            isReconciled: false,
+          };
+          localStorage.setItem(entriesKey, JSON.stringify([newEntry, ...curEntries]));
+        }
+      } catch {}
+    }
+
+    toast.success(
+      nextStatus === "pago" ? `Obrigação "${item.title}" marcada como PAGA!` : `Obrigação reaberta como PENDENTE!`,
+    );
   };
 
   // Diálogo de Aviso
@@ -291,11 +357,11 @@ export function ObrigacoesPage() {
     if (!noticeItem) return;
 
     if (sendChannel === "WhatsApp" && prefs.optOutWhatsApp) {
-      toast.error("Envio bloqueado: O cliente optou por NÃO receber avisos por WhatsApp (Opt-out ativo).");
+      toast.error("Envio bloqueado: O cliente optou por NÃO receber avisos por WhatsApp.");
       return;
     }
     if (sendChannel === "E-mail" && prefs.optOutEmail) {
-      toast.error("Envio bloqueado: O cliente optou por NÃO receber avisos por E-mail (Opt-out ativo).");
+      toast.error("Envio bloqueado: O cliente optou por NÃO receber avisos por E-mail.");
       return;
     }
 
@@ -464,7 +530,6 @@ export function ObrigacoesPage() {
 
                 <div className="pt-2 border-t border-border flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
-                    {/* BOTÃO EDITAR MESMO SE PAGA */}
                     <Button
                       size="sm"
                       variant="outline"
@@ -494,7 +559,7 @@ export function ObrigacoesPage() {
                     <Button
                       size="sm"
                       variant={item.status === "pago" ? "secondary" : "default"}
-                      className="h-8 text-xs"
+                      className={`h-8 text-xs font-bold ${item.status === "pago" ? "bg-secondary" : "bg-emerald-600 hover:bg-emerald-700 text-white"}`}
                       onClick={() => handleTogglePaid(item)}
                     >
                       {item.status === "pago" ? "Reabrir" : "Marcar Pago"}
@@ -585,7 +650,7 @@ export function ObrigacoesPage() {
         </TabsContent>
       </Tabs>
 
-      {/* MODAL DE EDIÇÃO DE OBRIGAÇÃO (MESMO PAGA) */}
+      {/* MODAL DE EDIÇÃO DE OBRIGAÇÃO */}
       <Dialog open={!!editingItem} onOpenChange={(open) => !open && setEditingItem(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
