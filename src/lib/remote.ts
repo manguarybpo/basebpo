@@ -2,6 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { clients as mockClients, type Client, type ClientKind } from "@/lib/mock-data";
 import type { SegmentId } from "@/lib/segments";
 import type { Obligation, ObligationDoc } from "@/lib/operacoes";
+import type { Role } from "@/lib/roles";
 
 const LOCAL_CLIENTS_KEY = "agrobpo:custom_clients_v2";
 
@@ -212,6 +213,85 @@ export async function grantAccess(userId: string, clientId: string) {
 
 export async function revokeAccess(userId: string, clientId: string) {
   const { error } = await supabase.from("client_access").delete().eq("user_id", userId).eq("client_id", clientId);
+  if (error) throw error;
+}
+
+/* ---------- Governança & Permissões (real, persistido no Supabase) ---------- */
+
+export type GovernanceUserRow = {
+  user_id: string;
+  full_name: string | null;
+  email: string;
+  role: Role;
+  status: "pending" | "approved" | "blocked";
+  is_master: boolean;
+  temp_expires_at: string | null;
+  temp_reason: string | null;
+};
+
+export async function fetchGovernanceUsers(): Promise<GovernanceUserRow[]> {
+  const { data, error } = await supabase.rpc("list_governance_users");
+  if (error) throw error;
+  return (data ?? []) as GovernanceUserRow[];
+}
+
+export async function setUserRole(userId: string, role: Role): Promise<void> {
+  const { error } = await supabase.rpc("set_user_role", { _user_id: userId, _role: role });
+  if (error) throw error;
+}
+
+export async function setUserApproval(
+  userId: string,
+  status: "pending" | "approved" | "blocked",
+  tempExpiresAt?: string,
+  tempReason?: string,
+): Promise<void> {
+  const { error } = await supabase.rpc("set_user_approval", {
+    _user_id: userId,
+    _status: status,
+    _temp_expires_at: tempExpiresAt ?? null,
+    _temp_reason: tempReason ?? null,
+  });
+  if (error) throw error;
+}
+
+export type AuditLogRow = {
+  id: string;
+  created_at: string;
+  actor_email: string;
+  target_email: string;
+  action: string;
+  details: string;
+  justification: string | null;
+  valid_until: string | null;
+};
+
+export async function fetchAuditLogs(): Promise<AuditLogRow[]> {
+  const { data, error } = await supabase
+    .from("governance_audit_logs")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(200);
+  if (error) throw error;
+  return (data ?? []) as AuditLogRow[];
+}
+
+export async function insertAuditLog(entry: {
+  actorEmail: string;
+  targetEmail: string;
+  action: string;
+  details: string;
+  justification?: string;
+  validUntil?: string;
+}): Promise<void> {
+  const { error } = await supabase.from("governance_audit_logs").insert({
+    actor_email: entry.actorEmail,
+    target_email: entry.targetEmail,
+    action: entry.action,
+    details: entry.details,
+    justification: entry.justification ?? null,
+    valid_until: entry.validUntil ?? null,
+  });
   if (error) throw error;
 }
 
