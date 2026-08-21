@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   ArrowDownLeft,
@@ -9,6 +9,7 @@ import {
   Clock,
   Coins,
   Copy,
+  Download,
   Filter,
   Layers,
   MoreHorizontal,
@@ -49,12 +50,10 @@ import {
 import { useActiveClient } from "@/context/client-context";
 import { brl, dateBR, maskCurrency, maskDate } from "@/lib/format";
 
-// FUNÇÃO MATEMÁTICA 100% EXATA PARA ADICIONAR MESES
 function addMonthsToDateStr(dateStr: string, monthsToAdd: number): string {
   let y = 2026,
     m = 8,
     d = 16;
-
   if (dateStr && typeof dateStr === "string") {
     if (dateStr.includes("/")) {
       const parts = dateStr.split("/");
@@ -68,7 +67,6 @@ function addMonthsToDateStr(dateStr: string, monthsToAdd: number): string {
       d = parseInt(parts || "16", 10);
     }
   }
-
   if (isNaN(y)) y = 2026;
   if (isNaN(m)) m = 8;
   if (isNaN(d)) d = 16;
@@ -76,23 +74,17 @@ function addMonthsToDateStr(dateStr: string, monthsToAdd: number): string {
   const totalMonths = m - 1 + monthsToAdd;
   const targetYear = y + Math.floor(totalMonths / 12);
   const targetMonth = (totalMonths % 12) + 1;
-
   const mm = targetMonth < 10 ? "0" + targetMonth : "" + targetMonth;
   const dd = d < 10 ? "0" + d : "" + d;
-
   return targetYear + "-" + mm + "-" + dd;
 }
 
-// FORMATAÇÃO SEGURA DE DATA (EVITA NaN)
 function formatSafeDateBR(dateStr: string): string {
   if (!dateStr || typeof dateStr !== "string") return "16/08/2026";
   if (dateStr.includes("NaN") || dateStr.includes(",")) return "16/09/2026";
   if (dateStr.includes("-")) {
     const parts = dateStr.split("-");
-    if (parts.length === 3) {
-      const [y, m, d] = parts;
-      return `${d}/${m}/${y}`;
-    }
+    if (parts.length === 3) return `${parts}/${parts}/${parts[0]}`;
   }
   return dateStr;
 }
@@ -103,7 +95,7 @@ export const Route = createFileRoute("/lancamentos")({
       { title: "Lançamentos Financeiros — BPO Flow" },
       {
         name: "description",
-        content: "Gestão, provisionamento recorrente e status de contas a pagar e receber.",
+        content: "Gestão de receitas, despesas e documentos anexados.",
       },
     ],
   }),
@@ -136,20 +128,7 @@ export function LancamentosPage() {
     try {
       const saved = localStorage.getItem(storageKey);
       if (!saved) return [];
-      const parsed: FinancialEntry[] = JSON.parse(saved);
-
-      // ROTINA DE AUTOCORREÇÃO PARA DATAS COM NaN EXISTENTES
-      let provCount = 1;
-      const repaired = parsed.map((e) => {
-        if (!e.due || typeof e.due !== "string" || e.due.includes("NaN") || e.due.includes(",")) {
-          const fixedDate = addMonthsToDateStr("2026-08-16", provCount);
-          provCount++;
-          return { ...e, due: fixedDate };
-        }
-        return e;
-      });
-
-      return repaired;
+      return JSON.parse(saved);
     } catch {
       return [];
     }
@@ -158,20 +137,7 @@ export function LancamentosPage() {
   useEffect(() => {
     try {
       const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        const parsed: FinancialEntry[] = JSON.parse(saved);
-        let provCount = 1;
-        const repaired = parsed.map((e) => {
-          if (!e.due || typeof e.due !== "string" || e.due.includes("NaN") || e.due.includes(",")) {
-            const fixedDate = addMonthsToDateStr("2026-08-16", provCount);
-            provCount++;
-            return { ...e, due: fixedDate };
-          }
-          return e;
-        });
-        setEntries(repaired);
-        localStorage.setItem(storageKey, JSON.stringify(repaired));
-      }
+      if (saved) setEntries(JSON.parse(saved));
     } catch {
       setEntries([]);
     }
@@ -204,32 +170,21 @@ export function LancamentosPage() {
   const [rawAmount, setRawAmount] = useState("");
   const [rawDate, setRawDate] = useState("");
   const [entryStatus, setEntryStatus] = useState<FinancialEntry["status"]>("pendente");
+  const [attachmentName, setAttachmentName] = useState<string>("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Motor de Provisionamento no Cadastro
+  // Motor de Provisionamento
   const [provisionType, setProvisionType] = useState<"unico" | "recorrente" | "parcelado">("unico");
   const [installmentCount, setInstallmentCount] = useState<number>(6);
 
-  // 1. ALTERAR STATUS DIRETO COM 1 CLIQUE NA TABELA
   const handleQuickChangeStatus = (id: string, newStatus: FinancialEntry["status"]) => {
     const updated = entries.map((e) => (e.id === id ? { ...e, status: newStatus } : e));
     saveEntries(updated);
-
-    const label =
-      newStatus === "recebido"
-        ? "RECEBIDO"
-        : newStatus === "pago"
-          ? "PAGO"
-          : newStatus === "provisionado"
-            ? "PROVISIONADO"
-            : "PENDENTE";
-
-    toast.success("Status atualizado para " + label + "!");
+    toast.success("Status atualizado!");
   };
 
-  // 2. EXECUTAR PROVISIONAMENTO RÁPIDO PARA MESES FUTUROS
   const handleConfirmQuickProvision = () => {
     if (!provisionTarget) return;
-
     const baseDueDate = provisionTarget.due || "2026-08-16";
     const generated: FinancialEntry[] = [];
 
@@ -247,16 +202,15 @@ export function LancamentosPage() {
         amount: provisionTarget.amount,
         status: quickStatus,
         isReconciled: false,
+        attachment: provisionTarget.attachment,
       });
     }
 
-    const updated = [...entries, ...generated];
-    saveEntries(updated);
-    toast.success(`${quickMonths} meses provisionados com sucesso para ${provisionTarget.description}!`);
+    saveEntries([...entries, ...generated]);
+    toast.success(`${quickMonths} meses provisionados!`);
     setProvisionTarget(null);
   };
 
-  // 3. SALVAR NOVO LANÇAMENTO
   const handleSaveEntry = () => {
     if (!desc.trim()) {
       toast.error("Informe a descrição do lançamento.");
@@ -289,11 +243,12 @@ export function LancamentosPage() {
               amount: finalAmount,
               due: baseDueDate,
               status: entryStatus,
+              attachment: attachmentName || e.attachment,
             }
           : e,
       );
       saveEntries(updated);
-      toast.success("Lançamento atualizado com sucesso!");
+      toast.success("Lançamento atualizado!");
       setEditingEntry(null);
     } else {
       const newItems: FinancialEntry[] = [];
@@ -311,6 +266,7 @@ export function LancamentosPage() {
           amount: finalAmount,
           status: entryStatus,
           isReconciled: false,
+          attachment: attachmentName || undefined,
         });
       } else if (provisionType === "recorrente") {
         for (let i = 0; i < installmentCount; i++) {
@@ -327,25 +283,7 @@ export function LancamentosPage() {
             amount: finalAmount,
             status: i === 0 ? entryStatus : "provisionado",
             isReconciled: false,
-          });
-        }
-      } else if (provisionType === "parcelado") {
-        const parcelAmount = finalAmount / installmentCount;
-        for (let i = 1; i <= installmentCount; i++) {
-          const nextDueDate = addMonthsToDateStr(baseDueDate, i - 1);
-          newItems.push({
-            id: "ent-" + Date.now() + "-" + i,
-            clientId: client.id,
-            type,
-            description: `${desc.trim()} (Parcela ${i}/${installmentCount})`,
-            counterparty: counterparty.trim() || client.name,
-            category,
-            costCenter: "Geral",
-            due: nextDueDate,
-            amount: parcelAmount,
-            status: i === 1 ? entryStatus : "provisionado",
-            isReconciled: false,
-            installment: `${i}/${installmentCount}`,
+            attachment: attachmentName || undefined,
           });
         }
       }
@@ -358,6 +296,7 @@ export function LancamentosPage() {
     setDesc("");
     setRawAmount("");
     setCounterparty("");
+    setAttachmentName("");
     setProvisionType("unico");
   };
 
@@ -370,6 +309,7 @@ export function LancamentosPage() {
     setRawAmount(String(e.amount * 100));
     setRawDate(formatSafeDateBR(e.due));
     setEntryStatus(e.status);
+    setAttachmentName(e.attachment || "");
   };
 
   const handleDeleteEntry = (id: string) => {
@@ -397,169 +337,18 @@ export function LancamentosPage() {
   return (
     <AppShell
       title="Lançamentos Financeiros"
-      subtitle={`Contas a pagar, receber e provisionamento · Cliente: ${client.name}`}
+      subtitle={`Contas a pagar, receber e anexos · Cliente: ${client.name}`}
       actions={
-        <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-          <DialogTrigger asChild>
-            <Button size="sm">
-              <Plus className="size-4" /> Novo Lançamento
+        <div className="flex items-center gap-2">
+          <Link to="/documentos">
+            <Button size="sm" variant="outline">
+              <Sparkles className="size-4 mr-1 text-primary" /> Leitor IA / Documentos
             </Button>
-          </DialogTrigger>
-          <DialogContent className="sm:max-w-lg">
-            <DialogHeader>
-              <DialogTitle>Cadastrar Lançamento / Provisão</DialogTitle>
-              <DialogDescription>
-                {"Adicione receitas, despesas ou crie provisionamentos para " + client.name}
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="space-y-4 py-2 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <Button
-                  type="button"
-                  variant={type === "receber" ? "default" : "outline"}
-                  onClick={() => {
-                    setType("receber");
-                    setEntryStatus("pendente");
-                  }}
-                  className={type === "receber" ? "bg-emerald-600 hover:bg-emerald-700 text-white font-bold" : ""}
-                >
-                  <ArrowDownLeft className="size-4 mr-1 text-emerald-300" /> A Receber (Entrada)
-                </Button>
-                <Button
-                  type="button"
-                  variant={type === "pagar" ? "default" : "outline"}
-                  onClick={() => {
-                    setType("pagar");
-                    setEntryStatus("pendente");
-                  }}
-                  className={type === "pagar" ? "bg-destructive text-white font-bold" : ""}
-                >
-                  <ArrowUpRight className="size-4 mr-1" /> A Pagar (Saída)
-                </Button>
-              </div>
-
-              <div className="space-y-1">
-                <Label>Descrição do Lançamento *</Label>
-                <Input
-                  value={desc}
-                  onChange={(e) => setDesc(e.target.value)}
-                  placeholder="Ex: Honorários BSC Advogados ou Aluguel"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <Label>Favorecido / Sacado</Label>
-                  <Input
-                    value={counterparty}
-                    onChange={(e) => setCounterparty(e.target.value)}
-                    placeholder={client.name}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label>Vencimento Inicial</Label>
-                  <Input
-                    value={rawDate}
-                    onChange={(e) => setRawDate(maskDate(e.target.value))}
-                    placeholder="DD/MM/AAAA"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <Label>Valor (R$) *</Label>
-                  <Input
-                    value={rawAmount}
-                    onChange={(e) => setRawAmount(maskCurrency(e.target.value))}
-                    placeholder="R$ 0,00"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label>Status do 1º Mês</Label>
-                  <Select value={entryStatus} onValueChange={(v: any) => setEntryStatus(v)}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="pendente">Pendente / A Vencer</SelectItem>
-                      <SelectItem value={type === "receber" ? "recebido" : "pago"}>
-                        {type === "receber" ? "Recebido (Liquidado)" : "Pago (Liquidado)"}
-                      </SelectItem>
-                      <SelectItem value="provisionado">Provisionado (Futuro)</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              {/* SEÇÃO DE PROVISIONAMENTO */}
-              <div className="rounded-xl border border-border bg-secondary/30 p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-foreground flex items-center gap-1.5">
-                    <Repeat className="size-3.5 text-primary" /> Provisionamento / Recorrência:
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-3 gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={provisionType === "unico" ? "default" : "outline"}
-                    onClick={() => setProvisionType("unico")}
-                    className="h-8 text-xs"
-                  >
-                    Único
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={provisionType === "recorrente" ? "default" : "outline"}
-                    onClick={() => setProvisionType("recorrente")}
-                    className="h-8 text-xs"
-                  >
-                    Recorrente Fixo
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={provisionType === "parcelado" ? "default" : "outline"}
-                    onClick={() => setProvisionType("parcelado")}
-                    className="h-8 text-xs"
-                  >
-                    Parcelado
-                  </Button>
-                </div>
-
-                {provisionType !== "unico" && (
-                  <div className="flex items-center justify-between pt-1 text-xs">
-                    <span>Provisionar por quantos meses:</span>
-                    <Select value={String(installmentCount)} onValueChange={(v) => setInstallmentCount(Number(v))}>
-                      <SelectTrigger className="h-8 w-28">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="3">3 Meses</SelectItem>
-                        <SelectItem value="6">6 Meses</SelectItem>
-                        <SelectItem value="12">12 Meses (1 Ano)</SelectItem>
-                        <SelectItem value="24">24 Meses (2 Anos)</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setModalOpen(false)}>
-                Cancelar
-              </Button>
-              <Button onClick={handleSaveEntry} className="bg-primary text-primary-foreground font-bold">
-                Salvar Lançamento
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+          </Link>
+          <Button size="sm" onClick={() => setModalOpen(true)}>
+            <Plus className="size-4 mr-1" /> Novo Lançamento
+          </Button>
+        </div>
       }
     >
       <div className="panel p-5 space-y-4">
@@ -600,20 +389,6 @@ export function LancamentosPage() {
               <Clock className="size-3.5 mr-1" /> Pendentes (
               {entries.filter((e) => e.status === "pendente" || e.status === "atrasado").length})
             </Button>
-            <Button
-              size="sm"
-              variant={filterType === "receber" ? "default" : "outline"}
-              onClick={() => setFilterType("receber")}
-            >
-              A Receber
-            </Button>
-            <Button
-              size="sm"
-              variant={filterType === "pagar" ? "default" : "outline"}
-              onClick={() => setFilterType("pagar")}
-            >
-              A Pagar
-            </Button>
           </div>
 
           <div className="relative min-w-[14rem]">
@@ -627,14 +402,14 @@ export function LancamentosPage() {
           </div>
         </div>
 
-        {/* TABELA DE LANÇAMENTOS COM DATAS REAIS */}
+        {/* TABELA COM ANEXOS VISÍVEIS */}
         <div className="overflow-x-auto">
           {filtered.length === 0 ? (
             <div className="p-12 text-center text-sm text-muted-foreground space-y-3">
               <Receipt className="mx-auto size-9 text-muted-foreground/40" />
               <p className="font-semibold text-foreground">Nenhum lançamento registrado neste filtro.</p>
               <Button size="sm" onClick={() => setModalOpen(true)}>
-                <Plus className="size-4" /> Cadastrar Lançamento
+                <Plus className="size-4 mr-1" /> Cadastrar Lançamento
               </Button>
             </div>
           ) : (
@@ -642,11 +417,11 @@ export function LancamentosPage() {
               <thead className="border-b border-border text-left text-xs text-muted-foreground">
                 <tr>
                   <th className="px-4 py-3">Vencimento</th>
-                  <th className="px-4 py-3">Descrição</th>
+                  <th className="px-4 py-3">Descrição & Documento Anexado</th>
                   <th className="px-4 py-3">Favorecido / Sacado</th>
                   <th className="px-4 py-3">Categoria</th>
                   <th className="px-4 py-3 text-right">Valor</th>
-                  <th className="px-4 py-3 text-center">Status (Clique para Mudar)</th>
+                  <th className="px-4 py-3 text-center">Status</th>
                   <th className="px-4 py-3 text-right">Ações</th>
                 </tr>
               </thead>
@@ -660,12 +435,15 @@ export function LancamentosPage() {
                         {formatSafeDateBR(entry.due)}
                       </td>
                       <td className="px-4 py-3 font-medium">
-                        {entry.description}
-                        {entry.installment && (
-                          <Badge variant="outline" className="ml-2 text-[10px] border-primary/40 text-primary">
-                            {entry.installment}
-                          </Badge>
-                        )}
+                        <div className="flex flex-col">
+                          <span>{entry.description}</span>
+                          {/* BADGE DE DOCUMENTO ANEXADO */}
+                          {entry.attachment && (
+                            <span className="flex items-center gap-1 text-[11px] text-primary font-normal mt-0.5">
+                              <Paperclip className="size-3 text-primary" /> {entry.attachment}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3 text-muted-foreground">{entry.counterparty}</td>
                       <td className="px-4 py-3">
@@ -681,7 +459,6 @@ export function LancamentosPage() {
                         {isIncome ? "+ " + brl(entry.amount) : "- " + brl(entry.amount)}
                       </td>
 
-                      {/* BADGE DE STATUS COM DROPDOWN INTERATIVO */}
                       <td className="px-4 py-3 text-center">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
@@ -712,7 +489,7 @@ export function LancamentosPage() {
                               onClick={() => handleQuickChangeStatus(entry.id, isIncome ? "recebido" : "pago")}
                             >
                               <CheckCircle2 className="size-3.5 mr-1.5 text-emerald-600" />
-                              Marcar como {isIncome ? "Recebido (Liquidado)" : "Pago (Liquidado)"}
+                              Marcar como {isIncome ? "Recebido" : "Pago"}
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => handleQuickChangeStatus(entry.id, "provisionado")}>
                               <Repeat className="size-3.5 mr-1.5 text-blue-600" />
@@ -726,21 +503,20 @@ export function LancamentosPage() {
                         </DropdownMenu>
                       </td>
 
-                      {/* AÇÕES: REPETIR/PROVISIONAR, EDITAR, EXCLUIR */}
                       <td className="px-4 py-3 text-right space-x-1">
                         <Button
                           size="sm"
                           variant="ghost"
-                          className="h-8 px-2 text-primary hover:bg-primary/10"
+                          className="h-8 px-2 text-primary"
                           onClick={() => setProvisionTarget(entry)}
-                          title="Provisionar este lançamento para os próximos meses"
+                          title="Provisionar meses"
                         >
                           <Repeat className="size-3.5" />
                         </Button>
                         <Button
                           size="sm"
                           variant="ghost"
-                          className="h-8 px-2 text-muted-foreground hover:text-foreground"
+                          className="h-8 px-2 text-muted-foreground"
                           onClick={() => openEditModal(entry)}
                         >
                           <Pencil className="size-3.5" />
@@ -763,75 +539,13 @@ export function LancamentosPage() {
         </div>
       </div>
 
-      {/* MODAL DE PROVISIONAMENTO RÁPIDO PARA MESES FUTUROS */}
-      <Dialog open={!!provisionTarget} onOpenChange={(open) => !open && setProvisionTarget(null)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Repeat className="size-5 text-primary" /> Provisionar para Próximos Meses
-            </DialogTitle>
-            <DialogDescription>
-              Replique{" "}
-              <strong>
-                {provisionTarget?.description} ({provisionTarget ? brl(provisionTarget.amount) : ""})
-              </strong>{" "}
-              para os meses futuros automaticamente.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4 py-2 text-xs">
-            <div className="space-y-1.5">
-              <Label>Quantos meses futuros deseja provisionar?</Label>
-              <Select value={String(quickMonths)} onValueChange={(v) => setQuickMonths(Number(v))}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="3">Próximos 3 Meses</SelectItem>
-                  <SelectItem value="6">Próximos 6 Meses</SelectItem>
-                  <SelectItem value="12">Próximos 12 Meses (1 Ano)</SelectItem>
-                  <SelectItem value="24">Próximos 24 Meses (2 Anos)</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>Status inicial dos meses futuros:</Label>
-              <Select value={quickStatus} onValueChange={(v: any) => setQuickStatus(v)}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="provisionado">Provisionado (Azul)</SelectItem>
-                  <SelectItem value="pendente">Pendente / A Vencer (Laranja)</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="rounded-lg border border-border bg-secondary/30 p-3 text-muted-foreground leading-relaxed">
-              Serão gerados lançamentos automáticos mantendo o mesmo dia de vencimento (
-              <strong>dia {formatSafeDateBR(provisionTarget?.due || "").slice(0, 2)}</strong>) nos meses seguintes a
-              partir de <strong>Setembro/2026</strong>.
-            </div>
-          </div>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setProvisionTarget(null)}>
-              Cancelar
-            </Button>
-            <Button onClick={handleConfirmQuickProvision} className="bg-primary text-primary-foreground font-bold">
-              Confirmar Provisionamento
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* MODAL DE EDIÇÃO DE LANÇAMENTO */}
-      <Dialog open={!!editingEntry} onOpenChange={(open) => !open && setEditingEntry(null)}>
+      {/* MODAL CADASTRAR LANÇAMENTO COM ANEXO */}
+      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Editar Lançamento</DialogTitle>
+            <DialogTitle>Cadastrar Lançamento</DialogTitle>
           </DialogHeader>
+
           <div className="space-y-4 py-2 text-xs">
             <div className="grid grid-cols-2 gap-3">
               <Button
@@ -851,48 +565,84 @@ export function LancamentosPage() {
                 <ArrowUpRight className="size-4 mr-1" /> A Pagar
               </Button>
             </div>
+
             <div className="space-y-1">
-              <Label>Descrição</Label>
-              <Input value={desc} onChange={(e) => setDesc(e.target.value)} />
+              <Label>Descrição *</Label>
+              <Input
+                value={desc}
+                onChange={(e) => setDesc(e.target.value)}
+                placeholder="Ex: Fatura BRK ou Honorários"
+              />
             </div>
+
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label>Favorecido</Label>
-                <Input value={counterparty} onChange={(e) => setCounterparty(e.target.value)} />
+                <Input
+                  value={counterparty}
+                  onChange={(e) => setCounterparty(e.target.value)}
+                  placeholder={client.name}
+                />
               </div>
               <div className="space-y-1">
                 <Label>Vencimento</Label>
-                <Input value={rawDate} onChange={(e) => setRawDate(maskDate(e.target.value))} />
+                <Input
+                  value={rawDate}
+                  onChange={(e) => setRawDate(maskDate(e.target.value))}
+                  placeholder="DD/MM/AAAA"
+                />
               </div>
             </div>
+
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <Label>Valor em Reais (R$)</Label>
-                <Input value={rawAmount} onChange={(e) => setRawAmount(maskCurrency(e.target.value))} />
+                <Label>Valor (R$) *</Label>
+                <Input
+                  value={rawAmount}
+                  onChange={(e) => setRawAmount(maskCurrency(e.target.value))}
+                  placeholder="R$ 0,00"
+                />
               </div>
               <div className="space-y-1">
-                <Label>Status</Label>
-                <Select value={entryStatus} onValueChange={(v: any) => setEntryStatus(v)}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="pendente">Pendente</SelectItem>
-                    <SelectItem value={type === "receber" ? "recebido" : "pago"}>
-                      {type === "receber" ? "Recebido" : "Pago"}
-                    </SelectItem>
-                    <SelectItem value="provisionado">Provisionado</SelectItem>
-                  </SelectContent>
-                </Select>
+                <Label>Categoria</Label>
+                <Input value={category} onChange={(e) => setCategory(e.target.value)} />
+              </div>
+            </div>
+
+            {/* UPLOAD / ANEXO DE DOCUMENTO */}
+            <div className="space-y-1.5 pt-1">
+              <Label className="flex items-center gap-1 text-muted-foreground font-semibold">
+                <Paperclip className="size-3 text-primary" /> Anexo / Comprovante (Opcional):
+              </Label>
+              <div className="flex items-center gap-2">
+                <Input
+                  placeholder="Nome do arquivo ou selecione..."
+                  value={attachmentName}
+                  onChange={(e) => setAttachmentName(e.target.value)}
+                  className="text-xs"
+                />
+                <Button size="sm" variant="outline" type="button" onClick={() => fileInputRef.current?.click()}>
+                  Procurar
+                </Button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) setAttachmentName(f.name);
+                  }}
+                />
               </div>
             </div>
           </div>
+
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditingEntry(null)}>
+            <Button variant="outline" onClick={() => setModalOpen(false)}>
               Cancelar
             </Button>
             <Button onClick={handleSaveEntry} className="bg-primary text-primary-foreground font-bold">
-              Salvar Alterações
+              Salvar Lançamento
             </Button>
           </DialogFooter>
         </DialogContent>
