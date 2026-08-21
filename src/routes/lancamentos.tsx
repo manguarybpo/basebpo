@@ -22,6 +22,7 @@ import {
   Sprout,
   Trash2,
   UploadCloud,
+  Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
@@ -47,6 +48,20 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useActiveClient } from "@/context/client-context";
 import { brl, dateBR, maskCurrency, maskDate } from "@/lib/format";
+
+// FUNÇÃO DETERMINÍSTICA PARA SOMAR MESES SEM ERRO DE FUSO HORÁRIO
+function addMonthsToDateStr(dateStr: string, monthsToAdd: number): string {
+  const parts = (dateStr || "2026-08-10").split("-").map(Number);
+  const y = parts[0] || 2026;
+  const m = parts || 8;
+  const d = parts || 10;
+  const totalMonths = m - 1 + monthsToAdd;
+  const newY = y + Math.floor(totalMonths / 12);
+  const newM = (totalMonths % 12) + 1;
+  const monthStr = newM < 10 ? "0" + newM : "" + newM;
+  const dayStr = d < 10 ? "0" + d : "" + d;
+  return newY + "-" + monthStr + "-" + dayStr;
+}
 
 export const Route = createFileRoute("/lancamentos")({
   head: () => ({
@@ -115,6 +130,11 @@ export function LancamentosPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<FinancialEntry | null>(null);
 
+  // Modal de Provisionamento Rápido para um lançamento existente
+  const [provisionTarget, setProvisionTarget] = useState<FinancialEntry | null>(null);
+  const [quickMonths, setQuickMonths] = useState<number>(6);
+  const [quickStatus, setQuickStatus] = useState<"provisionado" | "pendente">("provisionado");
+
   // Form states
   const [desc, setDesc] = useState("");
   const [counterparty, setCounterparty] = useState("");
@@ -124,18 +144,13 @@ export function LancamentosPage() {
   const [rawDate, setRawDate] = useState("");
   const [entryStatus, setEntryStatus] = useState<FinancialEntry["status"]>("pendente");
 
-  // Motor de Provisionamento / Parcelamento
+  // Motor de Provisionamento no Cadastro
   const [provisionType, setProvisionType] = useState<"unico" | "recorrente" | "parcelado">("unico");
   const [installmentCount, setInstallmentCount] = useState<number>(6);
 
   // 1. ALTERAR STATUS DIRETO COM 1 CLIQUE NA TABELA
   const handleQuickChangeStatus = (id: string, newStatus: FinancialEntry["status"]) => {
-    const updated = entries.map((e) => {
-      if (e.id === id) {
-        return { ...e, status: newStatus };
-      }
-      return e;
-    });
+    const updated = entries.map((e) => (e.id === id ? { ...e, status: newStatus } : e));
     saveEntries(updated);
 
     const label =
@@ -150,7 +165,37 @@ export function LancamentosPage() {
     toast.success("Status atualizado para " + label + " com sucesso!");
   };
 
-  // 2. SALVAR LANÇAMENTO (COM SUPORTE A PROVISIONAMENTO E PARCELAMENTO)
+  // 2. EXECUTAR PROVISIONAMENTO RÁPIDO PARA UM LANÇAMENTO JÁ EXISTENTE
+  const handleConfirmQuickProvision = () => {
+    if (!provisionTarget) return;
+
+    const baseDueDate = provisionTarget.due || "2026-08-10";
+    const generated: FinancialEntry[] = [];
+
+    for (let i = 1; i <= quickMonths; i++) {
+      const nextDueDate = addMonthsToDateStr(baseDueDate, i);
+      generated.push({
+        id: "ent-prov-" + Date.now() + "-" + i,
+        clientId: client.id,
+        type: provisionTarget.type,
+        description: provisionTarget.description,
+        counterparty: provisionTarget.counterparty,
+        category: provisionTarget.category,
+        costCenter: provisionTarget.costCenter || "Geral",
+        due: nextDueDate,
+        amount: provisionTarget.amount,
+        status: quickStatus,
+        isReconciled: false,
+      });
+    }
+
+    const updated = [...generated, ...entries];
+    saveEntries(updated);
+    toast.success(quickMonths + " meses provisionados com sucesso para " + provisionTarget.description + "!");
+    setProvisionTarget(null);
+  };
+
+  // 3. SALVAR NOVO LANÇAMENTO (COM PROVISIONAMENTO E PARCELAMENTO)
   const handleSaveEntry = () => {
     if (!desc.trim()) {
       toast.error("Informe a descrição do lançamento.");
@@ -202,30 +247,10 @@ export function LancamentosPage() {
           status: entryStatus,
           isReconciled: false,
         });
-      } else if (provisionType === "parcelado") {
-        const parcelAmount = finalAmount / installmentCount;
-        for (let i = 1; i <= installmentCount; i++) {
-          const d = new Date(baseDueDate);
-          d.setMonth(d.getMonth() + (i - 1));
-          newItems.push({
-            id: "ent-" + Date.now() + "-" + i,
-            clientId: client.id,
-            type,
-            description: desc.trim() + " (Parcela " + i + "/" + installmentCount + ")",
-            counterparty: counterparty.trim() || client.name,
-            category,
-            costCenter: "Geral",
-            due: d.toISOString().slice(0, 10),
-            amount: parcelAmount,
-            status: i === 1 ? entryStatus : "provisionado",
-            isReconciled: false,
-            installment: i + "/" + installmentCount,
-          });
-        }
       } else if (provisionType === "recorrente") {
-        for (let i = 1; i <= installmentCount; i++) {
-          const d = new Date(baseDueDate);
-          d.setMonth(d.getMonth() + (i - 1));
+        // Provisiona o valor cheio nos meses seguintes
+        for (let i = 0; i < installmentCount; i++) {
+          const nextDueDate = addMonthsToDateStr(baseDueDate, i);
           newItems.push({
             id: "ent-" + Date.now() + "-" + i,
             clientId: client.id,
@@ -234,10 +259,30 @@ export function LancamentosPage() {
             counterparty: counterparty.trim() || client.name,
             category,
             costCenter: "Geral",
-            due: d.toISOString().slice(0, 10),
+            due: nextDueDate,
             amount: finalAmount,
+            status: i === 0 ? entryStatus : "provisionado",
+            isReconciled: false,
+          });
+        }
+      } else if (provisionType === "parcelado") {
+        // Divide o valor em parcelas
+        const parcelAmount = finalAmount / installmentCount;
+        for (let i = 1; i <= installmentCount; i++) {
+          const nextDueDate = addMonthsToDateStr(baseDueDate, i - 1);
+          newItems.push({
+            id: "ent-" + Date.now() + "-" + i,
+            clientId: client.id,
+            type,
+            description: desc.trim() + " (Parcela " + i + "/" + installmentCount + ")",
+            counterparty: counterparty.trim() || client.name,
+            category,
+            costCenter: "Geral",
+            due: nextDueDate,
+            amount: parcelAmount,
             status: i === 1 ? entryStatus : "provisionado",
             isReconciled: false,
+            installment: i + "/" + installmentCount,
           });
         }
       }
@@ -365,7 +410,7 @@ export function LancamentosPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <Label>Valor Total (R$) *</Label>
+                  <Label>Valor (R$) *</Label>
                   <Input
                     value={rawAmount}
                     onChange={(e) => setRawAmount(maskCurrency(e.target.value))}
@@ -373,7 +418,7 @@ export function LancamentosPage() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label>Status Inicial</Label>
+                  <Label>Status do 1º Mês</Label>
                   <Select value={entryStatus} onValueChange={(v: any) => setEntryStatus(v)}>
                     <SelectTrigger>
                       <SelectValue />
@@ -393,7 +438,7 @@ export function LancamentosPage() {
               <div className="rounded-xl border border-border bg-secondary/30 p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-foreground flex items-center gap-1.5">
-                    <Repeat className="size-3.5 text-primary" /> Tipo de Provisionamento:
+                    <Repeat className="size-3.5 text-primary" /> Provisionamento / Recorrência:
                   </span>
                 </div>
 
@@ -429,21 +474,16 @@ export function LancamentosPage() {
 
                 {provisionType !== "unico" && (
                   <div className="flex items-center justify-between pt-1 text-xs">
-                    <span>Número de Meses / Parcelas:</span>
+                    <span>Provisionar por quantos meses:</span>
                     <Select value={String(installmentCount)} onValueChange={(v) => setInstallmentCount(Number(v))}>
-                      <SelectTrigger className="h-8 w-24">
+                      <SelectTrigger className="h-8 w-28">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="2">2x</SelectItem>
-                        <SelectItem value="3">3x</SelectItem>
-                        <SelectItem value="4">4x</SelectItem>
-                        <SelectItem value="5">5x</SelectItem>
-                        <SelectItem value="6">6x</SelectItem>
-                        <SelectItem value="10">10x</SelectItem>
-                        <SelectItem value="12">12x</SelectItem>
-                        <SelectItem value="18">18x</SelectItem>
-                        <SelectItem value="24">24x</SelectItem>
+                        <SelectItem value="3">3 Meses</SelectItem>
+                        <SelectItem value="6">6 Meses</SelectItem>
+                        <SelectItem value="12">12 Meses (1 Ano)</SelectItem>
+                        <SelectItem value="24">24 Meses (2 Anos)</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -535,7 +575,7 @@ export function LancamentosPage() {
               <Receipt className="mx-auto size-9 text-muted-foreground/40" />
               <p className="font-semibold text-foreground">Nenhum lançamento registrado neste filtro.</p>
               <Button size="sm" onClick={() => setModalOpen(true)}>
-                <Plus className="size-4" /> Cadastrar Novo Lançamento
+                <Plus className="size-4" /> Cadastrar Lançamento
               </Button>
             </div>
           ) : (
@@ -580,7 +620,7 @@ export function LancamentosPage() {
                         {isIncome ? "+ " + brl(entry.amount) : "- " + brl(entry.amount)}
                       </td>
 
-                      {/* BADGE DE STATUS COM DROPDOWN DE MUDANÇA RÁPIDA */}
+                      {/* BADGE DE STATUS COM DROPDOWN INTERATIVO */}
                       <td className="px-4 py-3 text-center">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
@@ -625,11 +665,21 @@ export function LancamentosPage() {
                         </DropdownMenu>
                       </td>
 
+                      {/* BOTÕES DE AÇÃO: PROVISIONAR, EDITAR, EXCLUIR */}
                       <td className="px-4 py-3 text-right space-x-1">
                         <Button
                           size="sm"
                           variant="ghost"
-                          className="h-8 px-2 text-primary"
+                          className="h-8 px-2 text-primary hover:bg-primary/10"
+                          onClick={() => setProvisionTarget(entry)}
+                          title="Provisionar este lançamento para os próximos meses"
+                        >
+                          <Repeat className="size-3.5" />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-8 px-2 text-muted-foreground hover:text-foreground"
                           onClick={() => openEditModal(entry)}
                         >
                           <Pencil className="size-3.5" />
@@ -651,6 +701,69 @@ export function LancamentosPage() {
           )}
         </div>
       </div>
+
+      {/* MODAL DE PROVISIONAMENTO RÁPIDO PARA MESES FUTUROS */}
+      <Dialog open={!!provisionTarget} onOpenChange={(open) => !open && setProvisionTarget(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Repeat className="size-5 text-primary" /> Provisionar para Próximos Meses
+            </DialogTitle>
+            <DialogDescription>
+              Replique{" "}
+              <strong>
+                {provisionTarget?.description} ({provisionTarget ? brl(provisionTarget.amount) : ""})
+              </strong>{" "}
+              para os meses futuros automaticamente.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2 text-xs">
+            <div className="space-y-1.5">
+              <Label>Quantos meses futuros deseja provisionar?</Label>
+              <Select value={String(quickMonths)} onValueChange={(v) => setQuickMonths(Number(v))}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="3">Próximos 3 Meses</SelectItem>
+                  <SelectItem value="6">Próximos 6 Meses</SelectItem>
+                  <SelectItem value="12">Próximos 12 Meses (1 Ano)</SelectItem>
+                  <SelectItem value="24">Próximos 24 Meses (2 Anos)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Status inicial dos meses futuros:</Label>
+              <Select value={quickStatus} onValueChange={(v: any) => setQuickStatus(v)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="provisionado">Provisionado (Azul)</SelectItem>
+                  <SelectItem value="pendente">Pendente / A Vencer (Laranja)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="rounded-lg border border-border bg-secondary/30 p-3 text-muted-foreground leading-relaxed">
+              Serão gerados lançamentos automáticos mantendo o mesmo dia de vencimento (
+              <strong>dia {provisionTarget?.due.slice(8, 10)}</strong>) de cada mês a partir de{" "}
+              <strong>Setembro/2026</strong>.
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setProvisionTarget(null)}>
+              Cancelar
+            </Button>
+            <Button onClick={handleConfirmQuickProvision} className="bg-primary text-primary-foreground font-bold">
+              Confirmar Provisionamento
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* MODAL DE EDIÇÃO DE LANÇAMENTO */}
       <Dialog open={!!editingEntry} onOpenChange={(open) => !open && setEditingEntry(null)}>
