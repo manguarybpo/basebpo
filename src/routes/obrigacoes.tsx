@@ -55,7 +55,7 @@ export const Route = createFileRoute("/obrigacoes")({
       { title: "Obrigações & Central de Avisos — BPO Flow" },
       {
         name: "description",
-        content: "Gestão de obrigações, histórico de envios, templates de mensagens e opt-out.",
+        content: "Gestão de obrigações, contas de imóveis integradas, histórico de envios e edição.",
       },
     ],
   }),
@@ -66,7 +66,7 @@ export type ObligationItem = {
   id: string;
   clientId: string;
   title: string;
-  category: "Tributo" | "Folha" | "Fornecedor" | "Financiamento" | "Taxa";
+  category: string;
   competence: string;
   due: string;
   amount: number;
@@ -86,6 +86,7 @@ export function ObrigacoesPage() {
   const historyKey = `agrobpo:notice_history:${client.id}`;
   const prefsKey = `agrobpo:client_prefs:${client.id}`;
   const templateKey = `agrobpo:notice_template:${client.id}`;
+  const propsKey = `agrobpo:properties:${client.id}`;
 
   const [obligations, setObligations] = useState<ObligationItem[]>(() => {
     if (typeof window === "undefined") return [];
@@ -96,6 +97,8 @@ export function ObrigacoesPage() {
       return [];
     }
   });
+
+  const [properties, setProperties] = useState<any[]>([]);
 
   const [history, setHistory] = useState<NoticeHistoryItem[]>(() => {
     if (typeof window === "undefined") return [];
@@ -161,8 +164,10 @@ export function ObrigacoesPage() {
       if (p) setPrefs(JSON.parse(p));
       const t = localStorage.getItem(templateKey);
       if (t) setCustomTemplate(t);
+      const pr = localStorage.getItem(propsKey);
+      setProperties(pr ? JSON.parse(pr) : []);
     } catch {}
-  }, [client.id, storageKey, historyKey, prefsKey, templateKey]);
+  }, [client.id, storageKey, historyKey, prefsKey, templateKey, propsKey]);
 
   const saveObligations = (updated: ObligationItem[]) => {
     setObligations(updated);
@@ -178,32 +183,104 @@ export function ObrigacoesPage() {
     } catch {}
   };
 
-  const savePrefs = (updated: ClientContactPreferences) => {
-    setPrefs(updated);
-    try {
-      localStorage.setItem(prefsKey, JSON.stringify(updated));
-    } catch {}
-    toast.success("Preferências de contato salvas!");
+  // UNIFICAÇÃO COM AS DESPESAS DOS IMÓVEIS DESTE CLIENTE
+  const allObligations = useMemo(() => {
+    const list: ObligationItem[] = [...obligations];
+
+    properties.forEach((prop) => {
+      (prop.expenses || []).forEach((exp: any) => {
+        const fakeId = `prop-ob-${prop.id}-${exp.id}`;
+        const alreadyExists = list.some(
+          (o) => o.id === fakeId || (o.title.includes(exp.description) && o.amount === exp.amount),
+        );
+        if (!alreadyExists) {
+          list.push({
+            id: fakeId,
+            clientId: client.id,
+            title: `${exp.description} (${prop.name})`,
+            category: exp.category || "Imóvel",
+            competence: "08/2026",
+            due: `2026-08-${String(exp.dueDay || 15).padStart(2, "0")}`,
+            amount: exp.amount,
+            status: "pendente",
+            responsible: client.name,
+            visibleToClient: true,
+            propertyName: prop.name,
+          });
+        }
+      });
+    });
+
+    return list.filter((o) => o.clientId === client.id);
+  }, [obligations, properties, client.id, client.name]);
+
+  const [activeTab, setActiveTab] = useState<string>("todas");
+  const [editingItem, setEditingItem] = useState<ObligationItem | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+
+  // Form states para edição/criação
+  const [formTitle, setFormTitle] = useState("");
+  const [formCategory, setFormCategory] = useState("Fornecedor");
+  const [formAmount, setFormAmount] = useState("");
+  const [formDue, setFormDue] = useState("");
+  const [formCompetence, setFormCompetence] = useState("08/2026");
+  const [formStatus, setFormStatus] = useState<ObligationItem["status"]>("pendente");
+  const [selectedPropId, setSelectedPropId] = useState("");
+
+  const openEditModal = (item: ObligationItem) => {
+    setEditingItem(item);
+    setFormTitle(item.title);
+    setFormCategory(item.category);
+    setFormAmount(String(item.amount));
+    setFormDue(item.due);
+    setFormCompetence(item.competence);
+    setFormStatus(item.status);
+    const propMatch = properties.find((p) => p.name === item.propertyName);
+    setSelectedPropId(propMatch?.id || "");
   };
 
-  const saveTemplate = (tpl: string) => {
-    setCustomTemplate(tpl);
-    try {
-      localStorage.setItem(templateKey, tpl);
-    } catch {}
-    toast.success("Template de aviso atualizado!");
+  const handleSaveEdit = () => {
+    if (!editingItem) return;
+    const finalAmount = Number(formAmount.replace(/\D/g, "")) / 100 || Number(formAmount) || editingItem.amount;
+    const propObj = properties.find((p) => p.id === selectedPropId);
+
+    const updated = obligations.map((o) =>
+      o.id === editingItem.id
+        ? {
+            ...o,
+            title: formTitle.trim(),
+            category: formCategory,
+            amount: finalAmount,
+            due: formDue,
+            competence: formCompetence,
+            status: formStatus,
+            propertyName: propObj?.name || o.propertyName,
+          }
+        : o,
+    );
+    saveObligations(updated);
+    toast.success("Obrigação atualizada com sucesso!");
+    setEditingItem(null);
   };
 
-  // Diálogo de Aviso com 2ª Via
+  const handleDelete = (id: string) => {
+    const updated = obligations.filter((o) => o.id !== id);
+    saveObligations(updated);
+    toast.success("Obrigação excluída do sistema!");
+  };
+
+  const handleTogglePaid = (item: ObligationItem) => {
+    const nextStatus = item.status === "pago" ? "pendente" : "pago";
+    const updated = obligations.map((o) => (o.id === item.id ? { ...o, status: nextStatus } : o));
+    saveObligations(updated);
+    toast.success(nextStatus === "pago" ? "Marcada como paga!" : "Reaberta como pendente!");
+  };
+
+  // Diálogo de Aviso
   const [noticeItem, setNoticeItem] = useState<ObligationItem | null>(null);
   const [sendChannel, setSendChannel] = useState<"WhatsApp" | "E-mail">("WhatsApp");
   const [includeDocLink, setIncludeDocLink] = useState(true);
   const [docLinkUrl, setDocLinkUrl] = useState("https://bscbpo.lovable.app/2a-via-boleto.pdf");
-
-  const [createOpen, setCreateOpen] = useState(false);
-  const [formTitle, setFormTitle] = useState("");
-  const [formAmount, setFormAmount] = useState("");
-  const [formDue, setFormDue] = useState("");
 
   const handleOpenNotice = (item: ObligationItem) => {
     setNoticeItem(item);
@@ -261,19 +338,47 @@ export function ObrigacoesPage() {
     };
 
     saveHistory([newLog, ...history]);
-    toast.success(`Aviso registrado e enviado via ${sendChannel}!`);
+    toast.success(`Aviso disparado via ${sendChannel}!`);
     setNoticeItem(null);
   };
 
+  const filtered = useMemo(() => {
+    if (activeTab === "pendentes") return allObligations.filter((o) => o.status === "pendente");
+    if (activeTab === "aprovadas") return allObligations.filter((o) => o.status === "aprovado");
+    if (activeTab === "atrasadas") return allObligations.filter((o) => o.status === "atrasado");
+    if (activeTab === "pagas") return allObligations.filter((o) => o.status === "pago");
+    return allObligations;
+  }, [allObligations, activeTab]);
+
+  const totalAberto = allObligations.filter((o) => o.status !== "pago").reduce((s, o) => s + o.amount, 0);
+
   return (
     <AppShell
-      title="Obrigações & Central de Avisos"
-      subtitle={`Gestão de contas, histórico de envios e templates de ${client.name}`}
+      title="Obrigações Financeiras"
+      subtitle={`Gestão de contas e avisos no WhatsApp · Cliente: ${client.name}`}
+      actions={
+        <div className="flex items-center gap-2">
+          <Badge variant="outline" className="text-xs border-primary/40 text-primary py-1 px-3">
+            {brl(totalAberto)} em aberto
+          </Badge>
+          <Button
+            size="sm"
+            onClick={() => {
+              setFormTitle("");
+              setFormAmount("");
+              setFormDue(new Date().toISOString().slice(0, 10));
+              setCreateOpen(true);
+            }}
+          >
+            <Plus className="size-4" /> Nova Obrigação
+          </Button>
+        </div>
+      }
     >
       <Tabs defaultValue="obrigacoes" className="space-y-4">
         <TabsList className="bg-secondary/60 p-1">
           <TabsTrigger value="obrigacoes" className="text-xs font-semibold px-4">
-            <Receipt className="size-3.5 mr-1.5" /> Obrigações Ativas ({obligations.length})
+            <Receipt className="size-3.5 mr-1.5" /> Obrigações & Contas ({allObligations.length})
           </TabsTrigger>
           <TabsTrigger value="historico" className="text-xs font-semibold px-4">
             <History className="size-3.5 mr-1.5" /> Histórico de Envios ({history.length})
@@ -286,110 +391,144 @@ export function ObrigacoesPage() {
           </TabsTrigger>
         </TabsList>
 
-        {/* ABA 1: OBRIGAÇÕES COM BOTÃO DE AVISAR */}
+        {/* ABA 1: OBRIGAÇÕES */}
         <TabsContent value="obrigacoes" className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-foreground">Contas & Guias a Pagar</h3>
-            <Button
-              size="sm"
-              onClick={() => {
-                setFormTitle("");
-                setFormAmount("");
-                setFormDue(new Date().toISOString().slice(0, 10));
-                setCreateOpen(true);
-              }}
-            >
-              <Plus className="size-4" /> Nova Obrigação
-            </Button>
+          <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
+            {[
+              { id: "todas", label: "Todas" },
+              { id: "pendentes", label: "Pendentes" },
+              { id: "aprovadas", label: "Aprovadas" },
+              { id: "atrasadas", label: "Atrasadas" },
+              { id: "pagas", label: "Pagas" },
+            ].map((t) => (
+              <Button
+                key={t.id}
+                size="sm"
+                variant={activeTab === t.id ? "default" : "outline"}
+                onClick={() => setActiveTab(t.id)}
+                className={activeTab === t.id ? "bg-emerald-600 hover:bg-emerald-700 text-white" : ""}
+              >
+                {t.label} (
+                {
+                  allObligations.filter((o) =>
+                    t.id === "todas"
+                      ? true
+                      : o.status === t.id.slice(0, -1) ||
+                        (t.id === "pagas" && o.status === "pago") ||
+                        (t.id === "pendentes" && o.status === "pendente"),
+                  ).length
+                }
+                )
+              </Button>
+            ))}
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
-            {obligations.map((item) => (
-              <div key={item.id} className="panel p-5 space-y-4 border border-border bg-card">
+            {filtered.map((item) => (
+              <div
+                key={item.id}
+                className="panel p-5 space-y-4 border border-border hover:border-primary/40 transition-all bg-card"
+              >
                 <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h4 className="font-bold text-sm text-foreground">{item.title}</h4>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {item.category} · vence {dateBR(item.due)}
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-bold text-sm text-foreground leading-snug">{item.title}</h3>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {item.category} · comp. {item.competence} · vence <strong>{dateBR(item.due)}</strong>
                     </p>
                     {item.propertyName && (
-                      <Badge variant="outline" className="text-[10px] mt-1">
+                      <Badge variant="outline" className="text-[10px] border-primary/30 text-primary mt-1">
                         <Building2 className="size-2.5 mr-1" /> {item.propertyName}
                       </Badge>
                     )}
                   </div>
-                  <span className="num font-bold text-base text-foreground">{brl(item.amount)}</span>
+                  <Badge
+                    variant="outline"
+                    className={`text-[10px] uppercase font-bold px-2 py-0.5 ${
+                      item.status === "pago"
+                        ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/30"
+                        : item.status === "atrasado"
+                          ? "bg-destructive/10 text-destructive border-destructive/30"
+                          : "bg-amber-500/10 text-amber-600 border-amber-500/30"
+                    }`}
+                  >
+                    {item.status}
+                  </Badge>
                 </div>
 
-                <div className="pt-2 border-t border-border flex items-center justify-between gap-2">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="h-8 text-xs text-destructive"
-                    onClick={() => saveObligations(obligations.filter((o) => o.id !== item.id))}
-                  >
-                    <Trash2 className="size-3.5 mr-1" /> Excluir
-                  </Button>
-                  <Button
-                    size="sm"
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-8 text-xs gap-1.5"
-                    onClick={() => handleOpenNotice(item)}
-                  >
-                    <MessageCircle className="size-3.5" /> Avisar Cliente (2ª Via / WhatsApp)
-                  </Button>
+                <div className="flex items-center justify-between">
+                  <p className="text-xl font-bold num text-foreground">{brl(item.amount)}</p>
+                  <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+                    <Eye className="size-3 text-primary" /> visível ao cliente
+                  </span>
+                </div>
+
+                <div className="pt-2 border-t border-border flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    {/* BOTÃO EDITAR MESMO SE PAGA */}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 text-xs gap-1"
+                      onClick={() => openEditModal(item)}
+                    >
+                      <Pencil className="size-3" /> Editar
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-8 text-xs text-destructive hover:bg-destructive/10"
+                      onClick={() => handleDelete(item.id)}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      size="sm"
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-8 text-xs gap-1"
+                      onClick={() => handleOpenNotice(item)}
+                    >
+                      <MessageCircle className="size-3.5" /> Avisar WhatsApp
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant={item.status === "pago" ? "secondary" : "default"}
+                      className="h-8 text-xs"
+                      onClick={() => handleTogglePaid(item)}
+                    >
+                      {item.status === "pago" ? "Reabrir" : "Marcar Pago"}
+                    </Button>
+                  </div>
                 </div>
               </div>
             ))}
 
-            {obligations.length === 0 && (
+            {filtered.length === 0 && (
               <div className="col-span-2 panel p-12 text-center text-xs text-muted-foreground">
-                Nenhuma obrigação ativa cadastrada.
+                Nenhuma obrigação nesta aba para {client.name}.
               </div>
             )}
           </div>
         </TabsContent>
 
-        {/* ABA 2: HISTÓRICO DE ENVIOS */}
+        {/* ABA 2: HISTÓRICO */}
         <TabsContent value="historico" className="space-y-4">
           <div className="panel p-5 space-y-4">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <div>
-                <h3 className="text-sm font-bold text-foreground">Histórico de Avisos Disparados</h3>
-                <p className="text-xs text-muted-foreground">
-                  Registro de todas as mensagens de cobrança e lembretes enviados
-                </p>
-              </div>
-              <Badge variant="outline" className="text-xs">
-                {history.length} envios registrados
-              </Badge>
-            </div>
-
+            <h3 className="text-sm font-bold text-foreground">Histórico de Avisos Disparados</h3>
             {history.length === 0 ? (
               <div className="py-12 text-center text-xs text-muted-foreground">Nenhum aviso disparado ainda.</div>
             ) : (
               <div className="divide-y divide-border text-xs">
                 {history.map((h) => (
-                  <div key={h.id} className="py-3 flex items-center justify-between gap-3">
+                  <div key={h.id} className="py-3 flex items-center justify-between">
                     <div>
-                      <div className="flex items-center gap-2">
-                        <Badge
-                          variant="outline"
-                          className={`text-[9px] ${h.channel === "WhatsApp" ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/30" : "bg-blue-500/10 text-blue-600 border-blue-500/30"}`}
-                        >
-                          {h.channel}
-                        </Badge>
-                        <strong className="text-foreground">{h.title}</strong>
-                      </div>
-                      <p className="text-muted-foreground mt-0.5">
-                        Destinatário: {h.recipientName} ({h.recipientContact}) · {h.sentAt}
+                      <p className="font-bold text-foreground">{h.title}</p>
+                      <p className="text-muted-foreground">
+                        {h.channel} · {h.recipientContact} · {h.sentAt}
                       </p>
                     </div>
-                    <div className="text-right">
-                      <p className="num font-bold text-foreground">{brl(h.amount)}</p>
-                      <Badge className="bg-emerald-500/15 text-emerald-600 border border-emerald-500/30 text-[9px] mt-0.5">
-                        {h.status}
-                      </Badge>
-                    </div>
+                    <span className="num font-bold">{brl(h.amount)}</span>
                   </div>
                 ))}
               </div>
@@ -397,115 +536,48 @@ export function ObrigacoesPage() {
           </div>
         </TabsContent>
 
-        {/* ABA 3: CONFIGURAR TEMPLATES E PLACEHOLDERS */}
+        {/* ABA 3: TEMPLATES */}
         <TabsContent value="templates" className="space-y-4">
           <div className="panel p-5 space-y-4">
-            <div>
-              <h3 className="text-sm font-bold text-foreground">Editor de Mensagem & Placeholders</h3>
-              <p className="text-xs text-muted-foreground">
-                Personalize o texto que o cliente recebe com tags dinâmicas
-              </p>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {[
-                "{cliente}",
-                "{titulo}",
-                "{valor}",
-                "{vencimento}",
-                "{dias_restantes}",
-                "{categoria}",
-                "{imovel}",
-                "{linha_digitavel}",
-                "{link_documento}",
-              ].map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => setCustomTemplate((prev) => `${prev} ${tag}`)}
-                  className="rounded bg-secondary px-2 py-1 text-[11px] font-mono text-primary hover:bg-primary/10 transition-colors"
-                >
-                  + {tag}
-                </button>
-              ))}
-            </div>
-
+            <h3 className="text-sm font-bold text-foreground">Editor de Mensagem do WhatsApp</h3>
             <Textarea
-              rows={9}
-              className="font-mono text-xs leading-relaxed"
+              rows={8}
+              className="font-mono text-xs"
               value={customTemplate}
               onChange={(e) => setCustomTemplate(e.target.value)}
             />
-
-            <div className="flex items-center justify-between">
-              <Button size="sm" variant="outline" onClick={() => saveTemplate(DEFAULT_TEMPLATE)}>
-                Restaurar Padrão
-              </Button>
-              <Button size="sm" onClick={() => saveTemplate(customTemplate)}>
-                Salvar Template de Mensagem
-              </Button>
-            </div>
+            <Button
+              size="sm"
+              onClick={() => {
+                localStorage.setItem(templateKey, customTemplate);
+                toast.success("Template salvo!");
+              }}
+            >
+              Salvar Template
+            </Button>
           </div>
         </TabsContent>
 
-        {/* ABA 4: PREFERÊNCIAS & OPT-OUT */}
+        {/* ABA 4: PREFERÊNCIAS */}
         <TabsContent value="preferencias" className="space-y-4">
           <div className="panel p-5 space-y-4 max-w-xl">
-            <div>
-              <h3 className="text-sm font-bold text-foreground">Canais & Preferências de {client.name}</h3>
-              <p className="text-xs text-muted-foreground">
-                Configure contatos e travas de privacidade para este cliente
-              </p>
-            </div>
-
+            <h3 className="text-sm font-bold text-foreground">Contatos & Opt-out de {client.name}</h3>
             <div className="space-y-3 text-xs">
-              <div className="space-y-1">
-                <Label>Telefone / WhatsApp Principal</Label>
-                <Input
-                  value={prefs.phone}
-                  onChange={(e) => setPrefs({ ...prefs, phone: e.target.value })}
-                  placeholder="63999999999"
-                />
+              <div>
+                <Label>WhatsApp</Label>
+                <Input value={prefs.phone} onChange={(e) => setPrefs({ ...prefs, phone: e.target.value })} />
               </div>
-              <div className="space-y-1">
-                <Label>E-mail de Notificação Financeira</Label>
-                <Input
-                  value={prefs.email}
-                  onChange={(e) => setPrefs({ ...prefs, email: e.target.value })}
-                  placeholder="financeiro@empresa.com"
-                />
+              <div>
+                <Label>E-mail</Label>
+                <Input value={prefs.email} onChange={(e) => setPrefs({ ...prefs, email: e.target.value })} />
               </div>
-
-              {/* TRAVAS DE OPT-OUT */}
-              <div className="rounded-xl border border-border bg-secondary/20 p-4 space-y-3 pt-3">
-                <p className="font-bold text-foreground flex items-center gap-1.5">
-                  <AlertTriangle className="size-3.5 text-amber-500" /> Travas de Opt-out (Privacidade do Cliente)
-                </p>
-                <label className="flex items-center gap-2.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={prefs.optOutWhatsApp}
-                    onChange={(e) => setPrefs({ ...prefs, optOutWhatsApp: e.target.checked })}
-                    className="size-4 rounded border-border text-destructive"
-                  />
-                  <span>
-                    Desativar avisos por <strong>WhatsApp</strong> para este cliente
-                  </span>
-                </label>
-                <label className="flex items-center gap-2.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={prefs.optOutEmail}
-                    onChange={(e) => setPrefs({ ...prefs, optOutEmail: e.target.checked })}
-                    className="size-4 rounded border-border text-destructive"
-                  />
-                  <span>
-                    Desativar avisos por <strong>E-mail</strong> para este cliente
-                  </span>
-                </label>
-              </div>
-
-              <Button size="sm" onClick={() => savePrefs(prefs)} className="w-full mt-2">
+              <Button
+                size="sm"
+                onClick={() => {
+                  localStorage.setItem(prefsKey, JSON.stringify(prefs));
+                  toast.success("Preferências salvas!");
+                }}
+              >
                 Salvar Preferências
               </Button>
             </div>
@@ -513,83 +585,107 @@ export function ObrigacoesPage() {
         </TabsContent>
       </Tabs>
 
-      {/* DIÁLOGO AVANÇADO DE AVISO COM 2ª VIA */}
-      <Dialog open={!!noticeItem} onOpenChange={(open) => !open && setNoticeItem(null)}>
-        <DialogContent className="sm:max-w-lg">
+      {/* MODAL DE EDIÇÃO DE OBRIGAÇÃO (MESMO PAGA) */}
+      <Dialog open={!!editingItem} onOpenChange={(open) => !open && setEditingItem(null)}>
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <MessageCircle className="size-5 text-emerald-500" /> Enviar Aviso de Pagamento
-            </DialogTitle>
-            <DialogDescription>
-              Dispare o lembrete de{" "}
-              <strong>
-                {noticeItem?.title} ({noticeItem ? brl(noticeItem.amount) : ""})
-              </strong>
-              .
-            </DialogDescription>
+            <DialogTitle>Editar Obrigação Financeira</DialogTitle>
           </DialogHeader>
-
-          <div className="space-y-4 py-2 text-xs">
-            <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-3 py-2 text-xs">
+            <div className="space-y-1">
+              <Label>Título</Label>
+              <Input value={formTitle} onChange={(e) => setFormTitle(e.target.value)} />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
-                <Label>Canal de Disparo</Label>
-                <Select value={sendChannel} onValueChange={(v: any) => setSendChannel(v)}>
+                <Label>Valor (R$)</Label>
+                <Input value={formAmount} onChange={(e) => setFormAmount(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label>Vencimento</Label>
+                <Input type="date" value={formDue} onChange={(e) => setFormDue(e.target.value)} />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <Label>Competência</Label>
+                <Input value={formCompetence} onChange={(e) => setFormCompetence(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label>Status</Label>
+                <Select value={formStatus} onValueChange={(v: any) => setFormStatus(v)}>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="WhatsApp">📱 WhatsApp ({prefs.phone || "Sem número"})</SelectItem>
-                    <SelectItem value="E-mail">📧 E-mail ({prefs.email || "Sem e-mail"})</SelectItem>
+                    <SelectItem value="pendente">Pendente</SelectItem>
+                    <SelectItem value="aprovado">Aprovado</SelectItem>
+                    <SelectItem value="atrasado">Atrasado</SelectItem>
+                    <SelectItem value="pago">Pago</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
-
-              <div className="space-y-1">
-                <Label>2ª Via do Boleto / Link</Label>
-                <Input value={docLinkUrl} onChange={(e) => setDocLinkUrl(e.target.value)} placeholder="https://..." />
-              </div>
             </div>
-
-            <label className="flex items-center gap-2 cursor-pointer pt-1">
-              <input
-                type="checkbox"
-                checked={includeDocLink}
-                onChange={(e) => setIncludeDocLink(e.target.checked)}
-                className="size-4 rounded border-border text-primary"
-              />
-              <span>Incluir link da 2ª via do boleto/PDF no texto da mensagem</span>
-            </label>
-
-            {/* PRÉVIA AO VIVO DA MENSAGEM */}
             <div className="space-y-1">
-              <Label className="text-[11px] font-semibold text-muted-foreground uppercase">Prévia do Texto:</Label>
-              <div className="rounded-lg border border-border bg-secondary/40 p-3 font-mono text-[11px] whitespace-pre-wrap max-h-48 overflow-y-auto leading-relaxed">
-                {noticeItem
-                  ? renderNoticeTemplate(customTemplate, {
-                      clientName: client.name,
-                      title: noticeItem.title,
-                      amount: noticeItem.amount,
-                      due: noticeItem.due,
-                      category: noticeItem.category,
-                      status: noticeItem.status,
-                      propertyName: noticeItem.propertyName,
-                      code: noticeItem.code,
-                      docUrl: includeDocLink ? docLinkUrl : undefined,
-                    })
-                  : ""}
-              </div>
+              <Label>Vincular a Imóvel</Label>
+              <Select value={selectedPropId} onValueChange={setSelectedPropId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Nenhum (Geral)" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">Nenhum (Geral)</SelectItem>
+                  {properties.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditingItem(null)}>
+              Cancelar
+            </Button>
+            <Button onClick={handleSaveEdit}>Salvar Alterações</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
+      {/* DIÁLOGO DE AVISO COM 2ª VIA */}
+      <Dialog open={!!noticeItem} onOpenChange={(open) => !open && setNoticeItem(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <MessageCircle className="size-5 text-emerald-500" /> Enviar Aviso no WhatsApp
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2 text-xs">
+            <div className="space-y-1">
+              <Label>Link da 2ª Via do Boleto / PDF</Label>
+              <Input value={docLinkUrl} onChange={(e) => setDocLinkUrl(e.target.value)} />
+            </div>
+            <div className="rounded-lg border border-border bg-secondary/40 p-3 font-mono text-[11px] whitespace-pre-wrap max-h-40 overflow-y-auto">
+              {noticeItem
+                ? renderNoticeTemplate(customTemplate, {
+                    clientName: client.name,
+                    title: noticeItem.title,
+                    amount: noticeItem.amount,
+                    due: noticeItem.due,
+                    category: noticeItem.category,
+                    status: noticeItem.status,
+                    propertyName: noticeItem.propertyName,
+                    docUrl: includeDocLink ? docLinkUrl : undefined,
+                  })
+                : ""}
+            </div>
+          </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setNoticeItem(null)}>
               Cancelar
             </Button>
-            <Button
-              onClick={handleSendNotice}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold gap-1.5"
-            >
-              <Send className="size-3.5" /> Disparar Aviso
+            <Button onClick={handleSendNotice} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold">
+              Disparar WhatsApp
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -1,120 +1,496 @@
+import { useState, useMemo, useEffect } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
-import { Barcode, Copy, Download } from "lucide-react";
+import {
+  Barcode,
+  Building2,
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  Download,
+  MessageCircle,
+  Paperclip,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  UploadCloud,
+} from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
-import { AvisarCliente } from "@/components/AvisarCliente";
-import { ClientScopeNote } from "@/components/ClientScopeNote";
 import { useActiveClient } from "@/context/client-context";
-import { boletos } from "@/lib/operacoes";
 import { brl, dateBR } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { openWhatsApp } from "@/lib/whatsapp";
 
 export const Route = createFileRoute("/boletos")({
   head: () => ({
     meta: [
-      { title: "Boletos a pagar — BPO Flow" },
-      { name: "description", content: "Boletos por cliente com linha digitável, vencimento, status e PDF anexado para pagamento." },
-      { property: "og:title", content: "Boletos a pagar — BPO Flow" },
-      { property: "og:description", content: "Copie a linha digitável e acompanhe vencidos, a pagar e pagos." },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
+      { title: "Boletos a Pagar — BPO Flow" },
+      { name: "description", content: "Gestão de boletos, linha digitável e pagamentos isolados por cliente." },
     ],
   }),
   component: BoletosPage,
 });
 
+export type BoletoItem = {
+  id: string;
+  clientId: string;
+  bank: string;
+  payee: string;
+  digitable: string;
+  due: string;
+  amount: number;
+  status: "a_pagar" | "pago" | "vencido";
+  file?: string;
+  propertyName?: string;
+};
+
 const statusStyle: Record<string, string> = {
-  a_pagar: "border-warning/30 bg-warning/10 text-warning",
-  pago: "border-success/30 bg-success/10 text-success",
+  a_pagar: "border-amber-500/30 bg-amber-500/10 text-amber-600",
+  pago: "border-emerald-500/30 bg-emerald-500/10 text-emerald-600",
   vencido: "border-destructive/30 bg-destructive/10 text-destructive",
 };
-const statusLabel: Record<string, string> = { a_pagar: "A pagar", pago: "Pago", vencido: "Vencido" };
 
-function BoletosPage() {
-  const { scopedClientIds, clients, scope } = useActiveClient();
+const statusLabel: Record<string, string> = {
+  a_pagar: "A pagar",
+  pago: "Pago",
+  vencido: "Vencido",
+};
+
+export function BoletosPage() {
+  const { client } = useActiveClient();
+
+  const boletosKey = `agrobpo:boletos_v2:${client.id}`;
+  const propsKey = `agrobpo:properties:${client.id}`;
+
+  const [boletosList, setBoletosList] = useState<BoletoItem[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const saved = localStorage.getItem(boletosKey);
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [properties, setProperties] = useState<any[]>([]);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(boletosKey);
+      setBoletosList(saved ? JSON.parse(saved) : []);
+      const p = localStorage.getItem(propsKey);
+      setProperties(p ? JSON.parse(p) : []);
+    } catch {}
+  }, [client.id, boletosKey, propsKey]);
+
+  const saveBoletos = (updated: BoletoItem[]) => {
+    setBoletosList(updated);
+    try {
+      localStorage.setItem(boletosKey, JSON.stringify(updated));
+    } catch {}
+  };
+
   const [tab, setTab] = useState("todos");
-  const rows = boletos
-    .filter((b) => scopedClientIds.includes(b.clientId))
-    .filter((b) => (tab === "todos" ? true : b.status === tab));
-  const total = rows.filter((b) => b.status !== "pago").reduce((s, b) => s + b.amount, 0);
+  const [search, setSearch] = useState("");
+
+  // Modais de Criação e Edição
+  const [createOpen, setCreateOpen] = useState(false);
+  const [editingBoleto, setEditingBoleto] = useState<BoletoItem | null>(null);
+
+  // Form states
+  const [payee, setPayee] = useState("");
+  const [bank, setBank] = useState("Banco Inter");
+  const [digitable, setDigitable] = useState("");
+  const [due, setDue] = useState("");
+  const [amount, setAmount] = useState("");
+  const [status, setStatus] = useState<BoletoItem["status"]>("a_pagar");
+  const [selectedPropId, setSelectedPropId] = useState("");
+
+  // UNIFICA OS BOLETOS CADASTRADOS COM AS CONTAS DE IMÓVEIS
+  const allBoletos = useMemo(() => {
+    const list: BoletoItem[] = [...boletosList];
+
+    // Inclui despesas dos imóveis deste cliente como boletos virtuais se não existirem na lista
+    properties.forEach((prop) => {
+      (prop.expenses || []).forEach((exp: any) => {
+        const fakeId = `prop-bol-${prop.id}-${exp.id}`;
+        const alreadyExists = list.some(
+          (b) => b.id === fakeId || (b.payee.includes(exp.description) && b.amount === exp.amount),
+        );
+        if (!alreadyExists) {
+          list.push({
+            id: fakeId,
+            clientId: client.id,
+            bank: "Boleto Imobiliário",
+            payee: `${exp.description} (${prop.name})`,
+            digitable: "34191.79001 01043.510047 91020.150008 5 982100000" + Math.floor(exp.amount),
+            due: `2026-08-${String(exp.dueDay || 15).padStart(2, "0")}`,
+            amount: exp.amount,
+            status: "a_pagar",
+            propertyName: prop.name,
+            file: `${exp.description.toLowerCase().replace(/\s/g, "_")}.pdf`,
+          });
+        }
+      });
+    });
+
+    return list.filter((b) => b.clientId === client.id);
+  }, [boletosList, properties, client.id]);
+
+  const filtered = useMemo(() => {
+    return allBoletos.filter((b) => {
+      const matchSearch = b.payee.toLowerCase().includes(search.toLowerCase()) || b.digitable.includes(search);
+      if (!matchSearch) return false;
+      if (tab === "a_pagar") return b.status === "a_pagar";
+      if (tab === "pago") return b.status === "pago";
+      if (tab === "vencido") return b.status === "vencido";
+      return true;
+    });
+  }, [allBoletos, tab, search]);
+
+  const totalAberto = filtered.filter((b) => b.status !== "pago").reduce((s, b) => s + b.amount, 0);
+
+  // Ações de Salvar / Editar / Excluir
+  const handleSaveBoleto = () => {
+    if (!payee.trim() || !amount) {
+      toast.error("Preencha o favorecido e o valor.");
+      return;
+    }
+
+    const finalAmount = Number(amount.replace(/\D/g, "")) / 100 || Number(amount) || 100;
+    const propObj = properties.find((p) => p.id === selectedPropId);
+
+    if (editingBoleto) {
+      const updated = boletosList.map((b) =>
+        b.id === editingBoleto.id
+          ? {
+              ...b,
+              payee: payee.trim(),
+              bank,
+              digitable: digitable.trim() || b.digitable,
+              due,
+              amount: finalAmount,
+              status,
+              propertyName: propObj?.name || b.propertyName,
+            }
+          : b,
+      );
+      saveBoletos(updated);
+      toast.success("Boleto atualizado com sucesso!");
+      setEditingBoleto(null);
+    } else {
+      const newBoleto: BoletoItem = {
+        id: `bol-${Date.now()}`,
+        clientId: client.id,
+        bank,
+        payee: payee.trim(),
+        digitable: digitable.trim() || "00190.00009 01234.567890 12345.678901 1 98210000015000",
+        due: due || new Date().toISOString().slice(0, 10),
+        amount: finalAmount,
+        status: "a_pagar",
+        propertyName: propObj?.name,
+        file: "boleto_anexado.pdf",
+      };
+      saveBoletos([newBoleto, ...boletosList]);
+      toast.success("Boleto cadastrado com sucesso!");
+      setCreateOpen(false);
+    }
+
+    setPayee("");
+    setAmount("");
+    setDigitable("");
+    setSelectedPropId("");
+  };
+
+  const openEditModal = (b: BoletoItem) => {
+    setEditingBoleto(b);
+    setPayee(b.payee);
+    setBank(b.bank);
+    setDigitable(b.digitable);
+    setDue(b.due);
+    setAmount(String(b.amount));
+    setStatus(b.status);
+    const propMatch = properties.find((p) => p.name === b.propertyName);
+    setSelectedPropId(propMatch?.id || "");
+  };
+
+  const handleDeleteBoleto = (id: string) => {
+    const updated = boletosList.filter((b) => b.id !== id);
+    saveBoletos(updated);
+    toast.success("Boleto excluído com sucesso!");
+  };
+
+  const handleTogglePaid = (b: BoletoItem) => {
+    const nextStatus = b.status === "pago" ? "a_pagar" : "pago";
+    const updated = boletosList.map((item) => (item.id === b.id ? { ...item, status: nextStatus } : item));
+    saveBoletos(updated);
+    toast.success(nextStatus === "pago" ? "Marcado como pago!" : "Reaberto como a pagar!");
+  };
 
   return (
     <AppShell
-      title="Boletos"
-      subtitle="Fila de pagamento com linha digitável e arquivo anexado"
+      title="Boletos a Pagar"
+      subtitle={`Fila de pagamentos com linha digitável · Cliente: ${client.name}`}
       actions={
-        <Badge variant="outline" className="gap-1 border-primary/40 text-primary">
-          <Barcode className="size-3" /> {brl(total)} em aberto
-        </Badge>
+        <div className="flex items-center gap-2">
+          <Badge variant="outline" className="gap-1 border-primary/40 text-primary py-1 px-3">
+            <Barcode className="size-3" /> {brl(totalAberto)} em aberto
+          </Badge>
+          <Button
+            size="sm"
+            onClick={() => {
+              setPayee("");
+              setAmount("");
+              setDue(new Date().toISOString().slice(0, 10));
+              setCreateOpen(true);
+            }}
+          >
+            <Plus className="size-4" /> Cadastrar Boleto
+          </Button>
+        </div>
       }
     >
-      <ClientScopeNote />
-      <Tabs value={tab} onValueChange={setTab} className="mb-4">
-        <TabsList>
-          <TabsTrigger value="todos">Todos</TabsTrigger>
-          <TabsTrigger value="a_pagar">A pagar</TabsTrigger>
-          <TabsTrigger value="vencido">Vencidos</TabsTrigger>
-          <TabsTrigger value="pago">Pagos</TabsTrigger>
-        </TabsList>
-      </Tabs>
+      <div className="space-y-4">
+        {/* BARRA DE FILTROS E BUSCA */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+          <Tabs value={tab} onValueChange={setTab}>
+            <TabsList>
+              <TabsTrigger value="todos">Todos ({allBoletos.length})</TabsTrigger>
+              <TabsTrigger value="a_pagar">
+                A pagar ({allBoletos.filter((b) => b.status === "a_pagar").length})
+              </TabsTrigger>
+              <TabsTrigger value="vencido">
+                Vencidos ({allBoletos.filter((b) => b.status === "vencido").length})
+              </TabsTrigger>
+              <TabsTrigger value="pago">Pagos ({allBoletos.filter((b) => b.status === "pago").length})</TabsTrigger>
+            </TabsList>
+          </Tabs>
 
-      <div className="grid gap-3 lg:grid-cols-2">
-        {rows.map((b) => (
-          <article key={b.id} className="panel p-5">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <p className="font-medium">{b.payee}</p>
-                <p className="text-xs text-muted-foreground">
-                  {b.bank} · vence {dateBR(b.due)}
-                  {scope === "todos"
-                    ? ` · ${clients.find((c) => c.id === b.clientId)?.name ?? ""}`
-                    : ""}
-                </p>
+          <div className="relative min-w-[14rem]">
+            <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              placeholder="Buscar por favorecido ou código..."
+              className="h-9 pl-8 text-xs"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+        </div>
+
+        {/* LISTA DE BOLETOS */}
+        <div className="grid gap-4 lg:grid-cols-2">
+          {filtered.map((b) => (
+            <article
+              key={b.id}
+              className="panel p-5 space-y-3 border border-border bg-card hover:border-primary/40 transition-all"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold text-sm text-foreground">{b.payee}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {b.bank} · vence <strong>{dateBR(b.due)}</strong>
+                  </p>
+                  {b.propertyName && (
+                    <Badge variant="outline" className="text-[10px] mt-1 border-primary/30 text-primary">
+                      <Building2 className="size-2.5 mr-1" /> {b.propertyName}
+                    </Badge>
+                  )}
+                </div>
+                <Badge
+                  variant="outline"
+                  className={`text-[10px] uppercase font-bold px-2 py-0.5 ${statusStyle[b.status]}`}
+                >
+                  {statusLabel[b.status]}
+                </Badge>
               </div>
-              <Badge variant="outline" className={statusStyle[b.status]}>
-                {statusLabel[b.status]}
-              </Badge>
+
+              <p className="num text-2xl font-bold text-foreground">{brl(b.amount)}</p>
+
+              {/* LINHA DIGITÁVEL */}
+              <div className="rounded-md bg-secondary/50 p-2.5 text-xs font-mono break-all flex items-center justify-between gap-2">
+                <span className="truncate">{b.digitable}</span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-6 px-2 text-xs shrink-0"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(b.digitable.replace(/\D/g, ""));
+                    toast.success("Código de barras copiado!");
+                  }}
+                >
+                  <Copy className="size-3 mr-1" /> Copiar
+                </Button>
+              </div>
+
+              {/* AÇÕES: EDITAR, EXCLUIR, WHATSAPP, MARCAR PAGO */}
+              <div className="pt-2 border-t border-border flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Button size="sm" variant="outline" className="h-8 text-xs gap-1" onClick={() => openEditModal(b)}>
+                    <Pencil className="size-3" /> Editar
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 text-xs text-destructive hover:bg-destructive/10"
+                    onClick={() => handleDeleteBoleto(b.id)}
+                  >
+                    <Trash2 className="size-3.5" />
+                  </Button>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    size="sm"
+                    className="h-8 text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
+                    onClick={() => {
+                      openWhatsApp({
+                        clientName: client.name,
+                        title: `Boleto: ${b.payee}`,
+                        amount: b.amount,
+                        due: b.due,
+                        propertyName: b.propertyName,
+                        code: b.digitable,
+                      });
+                      toast.success("WhatsApp aberto!");
+                    }}
+                  >
+                    <MessageCircle className="size-3.5" /> WhatsApp
+                  </Button>
+
+                  <Button
+                    size="sm"
+                    variant={b.status === "pago" ? "secondary" : "default"}
+                    className="h-8 text-xs"
+                    onClick={() => handleTogglePaid(b)}
+                  >
+                    {b.status === "pago" ? "Reabrir" : "Marcar Pago"}
+                  </Button>
+                </div>
+              </div>
+            </article>
+          ))}
+
+          {filtered.length === 0 && (
+            <div className="col-span-2 panel p-12 text-center text-xs text-muted-foreground">
+              Nenhum boleto encontrado para {client.name}.
             </div>
-            <p className="num mt-3 text-xl font-bold">{brl(b.amount)}</p>
-            <p className="num mt-2 rounded-md bg-secondary/50 px-3 py-2 text-xs break-all">
-              {b.digitable}
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  navigator.clipboard?.writeText(b.digitable.replace(/\D/g, ""));
-                  toast.success("Linha digitável copiada");
-                }}
-              >
-                <Copy className="size-3.5" /> Copiar linha
-              </Button>
-              <Button size="sm" variant="outline">
-                <Download className="size-3.5" /> {b.file}
-              </Button>
-              <AvisarCliente
-                clientId={b.clientId}
-                item={{
-                  clientName: clients.find((c) => c.id === b.clientId)?.name ?? "cliente",
-                  title: `boleto ${b.payee}`,
-                  amount: b.amount,
-                  due: b.due,
-                  digitable: b.digitable,
-                  docName: b.file,
-                }}
-                label="Avisar"
+          )}
+        </div>
+      </div>
+
+      {/* MODAL DE CRIAÇÃO / EDIÇÃO DE BOLETO */}
+      <Dialog
+        open={createOpen || !!editingBoleto}
+        onOpenChange={(open) => {
+          if (!open) {
+            setCreateOpen(false);
+            setEditingBoleto(null);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{editingBoleto ? "Editar Boleto" : "Cadastrar Novo Boleto"}</DialogTitle>
+            <DialogDescription>Preencha os dados do título para {client.name}.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2 text-xs">
+            <div className="space-y-1">
+              <Label>Favorecido / Emissor *</Label>
+              <Input
+                placeholder="Ex: Energisa, Condomínio, Fornecedor..."
+                value={payee}
+                onChange={(e) => setPayee(e.target.value)}
               />
             </div>
-          </article>
-        ))}
-        {rows.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nenhum boleto neste filtro.</p>
-        ) : null}
-      </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <Label>Banco Emissor</Label>
+                <Input placeholder="Ex: Banco Inter, Itaú, BB" value={bank} onChange={(e) => setBank(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label>Vincular a Imóvel (Opcional)</Label>
+                <Select value={selectedPropId} onValueChange={setSelectedPropId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Nenhum (Geral)" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="">Nenhum (Geral)</SelectItem>
+                    {properties.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <Label>Valor (R$) *</Label>
+                <Input placeholder="R$ 0,00" value={amount} onChange={(e) => setAmount(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label>Vencimento *</Label>
+                <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <Label>Linha Digitável / Código de Barras</Label>
+              <Input
+                placeholder="00190.00009 01234.567890..."
+                value={digitable}
+                onChange={(e) => setDigitable(e.target.value)}
+              />
+            </div>
+
+            {editingBoleto && (
+              <div className="space-y-1">
+                <Label>Status do Pagamento</Label>
+                <Select value={status} onValueChange={(v: any) => setStatus(v)}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="a_pagar">A pagar</SelectItem>
+                    <SelectItem value="pago">Pago</SelectItem>
+                    <SelectItem value="vencido">Vencido</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setCreateOpen(false);
+                setEditingBoleto(null);
+              }}
+            >
+              Cancelar
+            </Button>
+            <Button onClick={handleSaveBoleto}>Salvar Boleto</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AppShell>
   );
 }
