@@ -12,9 +12,11 @@ import {
   Clock,
   Filter,
   Landmark,
+  MessageCircle,
   Plus,
   Receipt,
   Sparkles,
+  Split,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -23,6 +25,8 @@ import { useActiveClient } from "@/context/client-context";
 import { brl, dateBR } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { openWhatsApp } from "@/lib/whatsapp";
+import { fetchCloudData } from "@/lib/cloud-storage";
 
 export const Route = createFileRoute("/calendario")({
   head: () => ({
@@ -30,7 +34,7 @@ export const Route = createFileRoute("/calendario")({
       { title: "Calendário Financeiro — BPO Flow" },
       {
         name: "description",
-        content: "Grade mensal interativa de vencimentos, obrigações e despesas de imóveis com exclusão.",
+        content: "Grade mensal interativa sincronizada em nuvem por cliente.",
       },
     ],
   }),
@@ -41,7 +45,7 @@ export function CalendarioPage() {
   const { client } = useActiveClient();
 
   const entriesKey = `agrobpo:entries:${client.id}`;
-  const obKey = `agrobpo:obligations:${client.id}`;
+  const obKey = `agrobpo:obligations_v3:${client.id}`;
   const propsKey = `agrobpo:properties:${client.id}`;
   const propAgendaKey = `agrobpo:property_agenda:${client.id}`;
 
@@ -50,9 +54,8 @@ export function CalendarioPage() {
   const [properties, setProperties] = useState<any[]>([]);
   const [propExpenses, setPropExpenses] = useState<any[]>([]);
 
-  // Navegação de Mês e Ano (Agosto de 2026 padrão)
   const [currentYear, setCurrentYear] = useState(2026);
-  const [currentMonth, setCurrentMonth] = useState(7); // 0 = Jan, 7 = Ago
+  const [currentMonth, setCurrentMonth] = useState(7);
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
 
   const monthNames = [
@@ -72,28 +75,25 @@ export function CalendarioPage() {
 
   const weekDays = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
-  const loadData = () => {
-    try {
-      const e = localStorage.getItem(entriesKey);
-      setEntries(e ? JSON.parse(e) : []);
-      const o = localStorage.getItem(obKey);
-      setObligations(o ? JSON.parse(o) : []);
-      const p = localStorage.getItem(propsKey);
-      setProperties(p ? JSON.parse(p) : []);
-      const pa = localStorage.getItem(propAgendaKey);
-      setPropExpenses(pa ? JSON.parse(pa) : []);
-    } catch {}
-  };
-
   useEffect(() => {
+    async function loadData() {
+      const obs = await fetchCloudData<any>(obKey, client.id, "obligations");
+      setObligations(obs);
+      try {
+        const e = localStorage.getItem(entriesKey);
+        setEntries(e ? JSON.parse(e) : []);
+        const p = localStorage.getItem(propsKey);
+        setProperties(p ? JSON.parse(p) : []);
+        const pa = localStorage.getItem(propAgendaKey);
+        setPropExpenses(pa ? JSON.parse(pa) : []);
+      } catch {}
+    }
     loadData();
   }, [client.id, entriesKey, obKey, propsKey, propAgendaKey]);
 
-  // UNIFICAÇÃO INTELIGENTE COM DE-DUPLICAÇÃO DE CONTAS DE IMÓVEIS
   const allEvents = useMemo(() => {
     const rawList: any[] = [];
 
-    // 1. Lançamentos
     entries.forEach((e) => {
       rawList.push({
         id: e.id,
@@ -107,22 +107,21 @@ export function CalendarioPage() {
       });
     });
 
-    // 2. Obrigações Financeiras
     obligations.forEach((o) => {
       rawList.push({
         id: o.id,
         rawId: o.id,
         title: o.title,
         type: "despesa",
-        amount: o.amount,
+        amount: o.splitExpense?.isSplit ? o.splitExpense.myShare : o.amount,
         due: o.due,
         origin: "Obrigação",
         propertyName: o.propertyName,
         counterparty: o.responsible || client.name,
+        isSplit: o.splitExpense?.isSplit,
       });
     });
 
-    // 3. Despesas de Imóveis
     propExpenses.forEach((pe) => {
       rawList.push({
         id: pe.id,
@@ -138,18 +137,10 @@ export function CalendarioPage() {
       });
     });
 
-    // DE-DUPLICAÇÃO: Se houver Obrigação e Despesa de Imóvel com mesmo valor e data, unifica em 1 só
     const uniqueMap = new Map<string, any>();
-
     rawList.forEach((item) => {
       const dedupeKey = `${item.due}_${Math.round(item.amount * 100)}`;
-      if (uniqueMap.has(dedupeKey)) {
-        const existing = uniqueMap.get(dedupeKey);
-        // Dá preferência ao vínculo com imóvel para ficar mais informativo
-        if (item.origin === "Imóvel" || item.propertyName) {
-          uniqueMap.set(dedupeKey, { ...existing, ...item, title: item.title });
-        }
-      } else {
+      if (!uniqueMap.has(dedupeKey)) {
         uniqueMap.set(dedupeKey, item);
       }
     });
@@ -157,42 +148,6 @@ export function CalendarioPage() {
     return Array.from(uniqueMap.values()).sort((a, b) => a.due.localeCompare(b.due));
   }, [entries, obligations, propExpenses, client.name]);
 
-  // FUNÇÃO PARA EXCLUIR COMPROMISSO DIRETO DO CALENDÁRIO
-  const handleDeleteEvent = (evt: any) => {
-    if (evt.origin === "Obrigação") {
-      const updated = obligations.filter((o) => o.id !== evt.rawId);
-      setObligations(updated);
-      try {
-        localStorage.setItem(obKey, JSON.stringify(updated));
-      } catch {}
-    } else if (evt.origin === "Imóvel") {
-      const updatedAgenda = propExpenses.filter((p) => p.id !== evt.rawId);
-      setPropExpenses(updatedAgenda);
-      try {
-        localStorage.setItem(propAgendaKey, JSON.stringify(updatedAgenda));
-      } catch {}
-
-      // Remove também da lista de despesas do imóvel
-      const updatedProps = properties.map((p) => ({
-        ...p,
-        expenses: (p.expenses || []).filter((e: any) => e.id !== evt.rawId),
-      }));
-      setProperties(updatedProps);
-      try {
-        localStorage.setItem(propsKey, JSON.stringify(updatedProps));
-      } catch {}
-    } else {
-      const updated = entries.filter((e) => e.id !== evt.rawId);
-      setEntries(updated);
-      try {
-        localStorage.setItem(entriesKey, JSON.stringify(updated));
-      } catch {}
-    }
-
-    toast.success(`Compromisso "${evt.title}" excluído do calendário!`);
-  };
-
-  // Grade de Dias do Mês
   const calendarDays = useMemo(() => {
     const firstDayIndex = new Date(currentYear, currentMonth, 1).getDay();
     const totalDays = new Date(currentYear, currentMonth + 1, 0).getDate();
@@ -246,7 +201,7 @@ export function CalendarioPage() {
   return (
     <AppShell
       title="Calendário Financeiro"
-      subtitle={`Vencimentos consolidados de ${client.name}`}
+      subtitle={`Vencimentos consolidados de ${client.name} (Sincronizado na Nuvem)`}
       actions={
         <div className="flex items-center gap-2">
           <Link to="/lancamentos">
@@ -257,7 +212,6 @@ export function CalendarioPage() {
         </div>
       }
     >
-      {/* RESUMO MENSAL */}
       <section className="grid gap-4 sm:grid-cols-3">
         <div className="panel p-5 space-y-1">
           <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">A Pagar no Mês</p>
@@ -286,7 +240,6 @@ export function CalendarioPage() {
         </div>
       </section>
 
-      {/* GRADE MENSAL + LISTA LATERAL COM BOTÃO DE EXCLUIR */}
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="panel p-5 space-y-4">
           <div className="flex items-center justify-between border-b border-border pb-3">
@@ -381,7 +334,6 @@ export function CalendarioPage() {
           </div>
         </div>
 
-        {/* LISTA DE COMPROMISSOS COM BOTÃO DE EXCLUIR */}
         <div className="panel p-5 space-y-4">
           <div className="flex items-center justify-between border-b border-border pb-3">
             <div>
@@ -390,9 +342,7 @@ export function CalendarioPage() {
                   ? `Vencimentos do dia ${selectedDay} de ${monthNames[currentMonth]}`
                   : `Todos os Vencimentos de ${monthNames[currentMonth]}`}
               </h3>
-              <p className="text-xs text-muted-foreground">
-                {displayedEvents.length} compromissos encontrados (sem duplicatas)
-              </p>
+              <p className="text-xs text-muted-foreground">{displayedEvents.length} compromissos encontrados</p>
             </div>
             {selectedDay !== null && (
               <Button size="sm" variant="ghost" className="text-xs h-7" onClick={() => setSelectedDay(null)}>
@@ -427,26 +377,13 @@ export function CalendarioPage() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`num font-bold text-xs shrink-0 ${
-                        evt.type === "receita" ? "text-emerald-600" : "text-destructive"
-                      }`}
-                    >
-                      {evt.type === "receita" ? `+ ${brl(evt.amount)}` : `- ${brl(evt.amount)}`}
-                    </span>
-
-                    {/* BOTÃO EXCLUIR DIRETO NO CALENDÁRIO */}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="size-7 p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                      onClick={() => handleDeleteEvent(evt)}
-                      title="Excluir este compromisso"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </Button>
-                  </div>
+                  <span
+                    className={`num font-bold text-xs shrink-0 ${
+                      evt.type === "receita" ? "text-emerald-600" : "text-destructive"
+                    }`}
+                  >
+                    {evt.type === "receita" ? `+ ${brl(evt.amount)}` : `- ${brl(evt.amount)}`}
+                  </span>
                 </div>
               ))}
             </div>
