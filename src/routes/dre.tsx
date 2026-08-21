@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   ChevronRight,
@@ -13,7 +13,7 @@ import {
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { useActiveClient } from "@/context/client-context";
-import { brl } from "@/lib/format";
+import { brl, dateBR } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -24,7 +24,7 @@ export const Route = createFileRoute("/dre")({
       { title: "DRE Gerencial — BPO Flow" },
       {
         name: "description",
-        content: "Demonstração do Resultado do Exercício com drill-down de lançamentos.",
+        content: "Demonstração do Resultado do Exercício calculada individualmente por cliente.",
       },
     ],
   }),
@@ -43,110 +43,187 @@ type DreRow = {
 
 export function DrePage() {
   const { client } = useActiveClient();
+
+  const entriesKey = `agrobpo:entries:${client.id}`;
+  const obKey = `agrobpo:obligations_v3:${client.id}`;
+  const propsKey = `agrobpo:properties:${client.id}`;
+
+  const [entries, setEntries] = useState<any[]>([]);
+  const [obligations, setObligations] = useState<any[]>([]);
+  const [properties, setProperties] = useState<any[]>([]);
   const [selectedRow, setSelectedRow] = useState<DreRow | null>(null);
 
+  useEffect(() => {
+    try {
+      const e = localStorage.getItem(entriesKey);
+      setEntries(e ? JSON.parse(e) : []);
+      const o = localStorage.getItem(obKey);
+      setObligations(o ? JSON.parse(o) : []);
+      const p = localStorage.getItem(propsKey);
+      setProperties(p ? JSON.parse(p) : []);
+    } catch {
+      setEntries([]);
+      setObligations([]);
+      setProperties([]);
+    }
+  }, [client.id, entriesKey, obKey, propsKey]);
+
+  // CÁLCULO CONTÁBIL 100% DERIVADO DOS DADOS DO CLIENTE ATIVO
   const dreData: DreRow[] = useMemo(() => {
+    // 1. Receitas
+    const receitasList = entries.filter((e) => e.type === "receber");
+    const totalReceitaBruta = receitasList.reduce((s, e) => s + e.amount, 0) || 0;
+
+    // 2. Tributos
+    const tributosList = obligations.filter(
+      (o) => o.category === "Tributo" || o.title.includes("DAS") || o.title.includes("Imposto"),
+    );
+    const totalTributos = tributosList.reduce((s, o) => s + o.amount, 0) || 0;
+
+    // 3. Receita Líquida
+    const receitaLiquida = totalReceitaBruta - totalTributos;
+
+    // 4. Custos e Fornecedores
+    const custosList = entries.filter(
+      (e) => e.type === "pagar" && !e.category?.includes("Moradia") && !e.category?.includes("Imóvel"),
+    );
+    const totalCustos = custosList.reduce((s, e) => s + e.amount, 0) || 0;
+
+    // 5. Lucro Bruto
+    const lucroBruto = receitaLiquida - totalCustos;
+
+    // 6. Despesas de Imóveis & Administrativas
+    const imoveisExpenses: any[] = [];
+    properties.forEach((p) => {
+      (p.expenses || []).forEach((exp: any) => {
+        imoveisExpenses.push({
+          date: `2026-08-${String(exp.dueDay || 15).padStart(2, "0")}`,
+          desc: `${exp.description} (${p.name})`,
+          amount: -exp.amount,
+          doc: exp.category,
+        });
+      });
+    });
+
+    const totalDespesasImoveis = imoveisExpenses.reduce((s, exp) => s + Math.abs(exp.amount), 0);
+
+    // 7. Lucro Líquido / EBITDA
+    const lucroLiquido = lucroBruto - totalDespesasImoveis;
+
+    const getPerc = (val: number) => (totalReceitaBruta > 0 ? (val / totalReceitaBruta) * 100 : 0);
+
     return [
-      { id: "1", code: "1", name: "RECEITA OPERACIONAL BRUTA", amount: 48500, percentage: 100, type: "header" },
+      {
+        id: "1",
+        code: "1",
+        name: "RECEITA OPERACIONAL BRUTA",
+        amount: totalReceitaBruta,
+        percentage: 100,
+        type: "header",
+      },
       {
         id: "1.1",
         code: "1.1",
-        name: "(+) Prestação de Serviços / Vendas",
-        amount: 48500,
-        percentage: 100,
+        name: "(+) Receitas de Vendas / Honorários / Salários",
+        amount: totalReceitaBruta,
+        percentage: getPerc(totalReceitaBruta),
         type: "item",
-        details: [
-          { date: "10/08/2026", desc: "Honorários BPO & Gestão Financeira", amount: 28500, doc: "NFSe-118" },
-          { date: "15/08/2026", desc: "Contrato de Consultoria Mensal", amount: 20000, doc: "NFSe-119" },
-        ],
+        details: receitasList.map((e) => ({
+          date: dateBR(e.due),
+          desc: e.description,
+          amount: e.amount,
+          doc: e.counterparty,
+        })),
       },
       {
         id: "2",
         code: "2",
         name: "(-) DEDUÇÕES E TRIBUTOS SOBRE RECEITA",
-        amount: -2910,
-        percentage: -6,
+        amount: -totalTributos,
+        percentage: -getPerc(totalTributos),
         type: "header",
       },
       {
         id: "2.1",
         code: "2.1",
-        name: "Simples Nacional / Impostos",
-        amount: -2910,
-        percentage: -6,
+        name: "Impostos, Guias DAS & Tributos",
+        amount: -totalTributos,
+        percentage: -getPerc(totalTributos),
         type: "item",
-        details: [{ date: "20/08/2026", desc: "Guia DAS Simples Nacional", amount: -2910, doc: "DAS-082026" }],
+        details: tributosList.map((t) => ({ date: dateBR(t.due), desc: t.title, amount: -t.amount, doc: t.category })),
       },
-      { id: "3", code: "3", name: "(=) RECEITA OPERACIONAL LÍQUIDA", amount: 45590, percentage: 94, type: "total" },
+      {
+        id: "3",
+        code: "3",
+        name: "(=) RECEITA OPERACIONAL LÍQUIDA",
+        amount: receitaLiquida,
+        percentage: getPerc(receitaLiquida),
+        type: "total",
+      },
       {
         id: "4",
         code: "4",
-        name: "(-) CUSTOS OPERACIONAIS & INSUMOS",
-        amount: -8400,
-        percentage: -17.3,
+        name: "(-) CUSTOS OPERACIONAIS & FORNECEDORES",
+        amount: -totalCustos,
+        percentage: -getPerc(totalCustos),
         type: "header",
       },
       {
         id: "4.1",
         code: "4.1",
-        name: "Insumos & Licenças Operacionais",
-        amount: -8400,
-        percentage: -17.3,
+        name: "Fornecedores, Insumos & Serviços Contratados",
+        amount: -totalCustos,
+        percentage: -getPerc(totalCustos),
         type: "item",
-        details: [
-          { date: "12/08/2026", desc: "Licenças de Software e Nuvem", amount: -3900, doc: "NF-8812" },
-          { date: "14/08/2026", desc: "Serviços Terceirizados", amount: -4500, doc: "NF-9901" },
-        ],
+        details: custosList.map((c) => ({
+          date: dateBR(c.due),
+          desc: c.description,
+          amount: -c.amount,
+          doc: c.counterparty,
+        })),
       },
-      { id: "5", code: "5", name: "(=) LUCRO BRUTO", amount: 37190, percentage: 76.7, type: "total" },
+      {
+        id: "5",
+        code: "5",
+        name: "(=) LUCRO BRUTO",
+        amount: lucroBruto,
+        percentage: getPerc(lucroBruto),
+        type: "total",
+      },
       {
         id: "6",
         code: "6",
-        name: "(-) DESPESAS ADMINISTRATIVAS & IMÓVEIS",
-        amount: -6850,
-        percentage: -14.1,
+        name: "(-) DESPESAS FIXAS & IMÓVEIS",
+        amount: -totalDespesasImoveis,
+        percentage: -getPerc(totalDespesasImoveis),
         type: "header",
       },
       {
         id: "6.1",
         code: "6.1",
-        name: "Condomínio, Aluguel & Energia (Imóveis)",
-        amount: -4200,
-        percentage: -8.6,
+        name: "Condomínio, IPTU, Aluguel & Contas de Imóveis",
+        amount: -totalDespesasImoveis,
+        percentage: -getPerc(totalDespesasImoveis),
         type: "item",
-        details: [
-          { date: "16/08/2026", desc: "Aluguel Escritório Central", amount: -1800, doc: "Boleto" },
-          { date: "21/08/2026", desc: "Fatura BRK Água", amount: -263.97, doc: "Guia" },
-          { date: "26/08/2026", desc: "Energisa Energia Elétrica", amount: -378.37, doc: "Guia" },
-        ],
-      },
-      {
-        id: "6.2",
-        code: "6.2",
-        name: "Internet, Telefonia & Manutenção",
-        amount: -2650,
-        percentage: -5.5,
-        type: "item",
-        details: [{ date: "25/08/2026", desc: "Pronto Fibra Internet", amount: -119.9, doc: "Boleto" }],
+        details: imoveisExpenses,
       },
       {
         id: "7",
         code: "7",
-        name: "(=) RESULTADO OPERACIONAL (EBITDA)",
-        amount: 30340,
-        percentage: 62.6,
+        name: "(=) RESULTADO LÍQUIDO DO PERÍODO (EBITDA)",
+        amount: lucroLiquido,
+        percentage: getPerc(lucroLiquido),
         type: "total",
       },
-      { id: "8", code: "8", name: "(=) LUCRO LÍQUIDO DO EXERCÍCIO", amount: 30340, percentage: 62.6, type: "total" },
     ];
-  }, []);
+  }, [entries, obligations, properties]);
 
   return (
     <AppShell
       title="DRE Gerencial"
-      subtitle={`Demonstração do Resultado com Drill-Down interativo · Cliente: ${client.name}`}
+      subtitle={`Demonstração contábil com Drill-Down exclusivo de ${client.name}`}
       actions={
-        <Button size="sm" onClick={() => toast.success("DRE exportado com sucesso!")}>
+        <Button size="sm" onClick={() => toast.success(`DRE de ${client.name} exportado com sucesso!`)}>
           <Download className="size-4 mr-1" /> Exportar DRE (.xlsx)
         </Button>
       }
@@ -154,9 +231,9 @@ export function DrePage() {
       <div className="panel overflow-hidden border border-border p-0">
         <div className="bg-secondary/40 px-6 py-4 border-b border-border flex items-center justify-between">
           <span className="text-xs font-bold uppercase tracking-wider text-foreground">
-            Estrutura Contábil Gerencial — Agosto/2026
+            DRE Gerencial Individual — {client.name} (Agosto/2026)
           </span>
-          <span className="text-xs text-muted-foreground">Clique nas linhas com seta para abrir o detalhamento</span>
+          <span className="text-xs text-muted-foreground">Clique nas linhas com seta para abrir os lançamentos</span>
         </div>
 
         <div className="divide-y divide-border/60 text-sm">
@@ -189,7 +266,7 @@ export function DrePage() {
 
                 <div className="flex items-center gap-8">
                   <span className="text-xs text-muted-foreground font-mono w-16 text-right">
-                    {row.percentage > 0 ? `${row.percentage.toFixed(1)}%` : `${row.percentage.toFixed(1)}%`}
+                    {row.percentage.toFixed(1)}%
                   </span>
                   <span
                     className={`num font-bold text-right w-28 ${row.amount > 0 ? "text-emerald-600" : row.amount < 0 ? "text-destructive" : "text-foreground"}`}
@@ -203,15 +280,15 @@ export function DrePage() {
         </div>
       </div>
 
-      {/* MODAL DE DRILL-DOWN (DETALHAMENTO DA LINHA DO DRE) */}
+      {/* MODAL DE DRILL-DOWN: DETALHAMENTO DAS TRANSAÇÕES REAIS */}
       <Dialog open={!!selectedRow} onOpenChange={(open) => !open && setSelectedRow(null)}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="text-sm font-bold flex items-center gap-2">
-              <FileBarChart className="size-4 text-primary" /> Detalhamento: {selectedRow?.name}
+              <FileBarChart className="size-4 text-primary" /> Transações de: {selectedRow?.name}
             </DialogTitle>
             <DialogDescription>
-              Transações que compõem o total de{" "}
+              Lançamentos de {client.name} somando{" "}
               <strong className="text-foreground">{selectedRow ? brl(selectedRow.amount) : ""}</strong>.
             </DialogDescription>
           </DialogHeader>
@@ -230,6 +307,12 @@ export function DrePage() {
                 </span>
               </div>
             ))}
+
+            {(!selectedRow?.details || selectedRow.details.length === 0) && (
+              <p className="py-6 text-center text-xs text-muted-foreground">
+                Nenhum lançamento registrado nesta linha.
+              </p>
+            )}
           </div>
         </DialogContent>
       </Dialog>

@@ -1,16 +1,19 @@
-import { useState, useMemo } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { useState, useMemo, useEffect } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  Calendar,
   Download,
   FileSpreadsheet,
   FileText,
   LineChart as LineChartIcon,
+  Plus,
   RefreshCw,
   Sliders,
   Sparkles,
   TrendingUp,
+  Wallet,
 } from "lucide-react";
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { toast } from "sonner";
@@ -19,8 +22,6 @@ import { useActiveClient } from "@/context/client-context";
 import { brl, dateBR } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 
 export const Route = createFileRoute("/fluxo-de-caixa")({
   head: () => ({
@@ -28,7 +29,7 @@ export const Route = createFileRoute("/fluxo-de-caixa")({
       { title: "Fluxo de Caixa Projetado — BPO Flow" },
       {
         name: "description",
-        content: "Curva de saldo projetado, simulação de cenários e análise de liquidez.",
+        content: "Curva de saldo projetado e liquidez individual por cliente.",
       },
     ],
   }),
@@ -38,72 +39,172 @@ export const Route = createFileRoute("/fluxo-de-caixa")({
 export function FluxoDeCaixaPage() {
   const { client } = useActiveClient();
 
+  const entriesKey = `agrobpo:entries:${client.id}`;
+  const obKey = `agrobpo:obligations_v3:${client.id}`;
+  const propsKey = `agrobpo:properties:${client.id}`;
+
+  const [entries, setEntries] = useState<any[]>([]);
+  const [obligations, setObligations] = useState<any[]>([]);
+  const [properties, setProperties] = useState<any[]>([]);
+
   // Simulador What-If
-  const [inadimplenciaSimulada, setInadimplenciaSimulada] = useState(0); // % de atraso
-  const [variacaoCommodity, setVariacaoCommodity] = useState(0); // % de oscilação
+  const [inadimplenciaSimulada, setInadimplenciaSimulada] = useState(0);
+  const [variacaoCommodity, setVariacaoCommodity] = useState(0);
 
-  const baseFlow = useMemo(() => {
-    return [
-      { dia: "21/08", entradas: 3500, saidas: 1200, saldo: 24300 },
-      { dia: "22/08", entradas: 1200, saidas: 850, saldo: 24650 },
-      { dia: "23/08", entradas: 0, saidas: 300, saldo: 24350 },
-      { dia: "24/08", entradas: 5800, saidas: 2100, saldo: 28050 },
-      { dia: "25/08", entradas: 18000, saidas: 4500, saldo: 41550 },
-      { dia: "26/08", entradas: 2200, saidas: 1800, saldo: 41950 },
-      { dia: "27/08", entradas: 4100, saidas: 3200, saldo: 42850 },
-      { dia: "28/08", entradas: 9500, saidas: 5100, saldo: 47250 },
-      { dia: "29/08", entradas: 0, saidas: 600, saldo: 46650 },
-      { dia: "30/08", entradas: 12000, saidas: 8400, saldo: 50250 },
+  useEffect(() => {
+    try {
+      const e = localStorage.getItem(entriesKey);
+      setEntries(e ? JSON.parse(e) : []);
+      const o = localStorage.getItem(obKey);
+      setObligations(o ? JSON.parse(o) : []);
+      const p = localStorage.getItem(propsKey);
+      setProperties(p ? JSON.parse(p) : []);
+    } catch {
+      setEntries([]);
+      setObligations([]);
+      setProperties([]);
+    }
+  }, [client.id, entriesKey, obKey, propsKey]);
+
+  const initialBalance = client.balance || 0;
+
+  // GERAÇÃO DINÂMICA DA CURVA DE FLUXO DE CAIXA DO CLIENTE ATIVO
+  const dailyFlowData = useMemo(() => {
+    const daysMap = new Map<string, { entradas: number; saidas: number }>();
+
+    // Inicializa os 10 dias principais do ciclo atual de Agosto/2026
+    const daysList = [
+      "2026-08-21",
+      "2026-08-22",
+      "2026-08-23",
+      "2026-08-24",
+      "2026-08-25",
+      "2026-08-26",
+      "2026-08-27",
+      "2026-08-28",
+      "2026-08-29",
+      "2026-08-30",
     ];
-  }, []);
 
-  const simulatedFlow = useMemo(() => {
-    return baseFlow.map((item) => {
-      const entradasAjustadas = item.entradas * (1 - inadimplenciaSimulada / 100) * (1 + variacaoCommodity / 100);
+    daysList.forEach((d) => daysMap.set(d, { entradas: 0, saidas: 0 }));
+
+    // 1. Agrega lançamentos deste cliente
+    entries.forEach((e) => {
+      const dueDay = e.due;
+      if (daysMap.has(dueDay)) {
+        const curr = daysMap.get(dueDay)!;
+        if (e.type === "receber") curr.entradas += e.amount;
+        else curr.saidas += e.amount;
+      }
+    });
+
+    // 2. Agrega obrigações deste cliente
+    obligations.forEach((o) => {
+      if (o.status !== "pago" && daysMap.has(o.due)) {
+        const curr = daysMap.get(o.due)!;
+        curr.saidas += o.amount;
+      }
+    });
+
+    // 3. Agrega despesas de imóveis deste cliente
+    properties.forEach((p) => {
+      (p.expenses || []).forEach((exp: any) => {
+        const dueStr = `2026-08-${String(exp.dueDay || 15).padStart(2, "0")}`;
+        if (daysMap.has(dueStr)) {
+          const curr = daysMap.get(dueStr)!;
+          curr.saidas += exp.amount;
+        }
+      });
+    });
+
+    // Calcula a curva acumulada de saldo dia a dia
+    let runningBalance = initialBalance;
+
+    return daysList.map((dateStr) => {
+      const { entradas, saidas } = daysMap.get(dateStr) || { entradas: 0, saidas: 0 };
+
+      const entradasAjustadas = entradas * (1 - inadimplenciaSimulada / 100) * (1 + variacaoCommodity / 100);
+      runningBalance = runningBalance + entradasAjustadas - saidas;
+
+      const [y, m, d] = dateStr.split("-");
       return {
-        ...item,
+        dia: `${d}/${m}`,
         entradas: entradasAjustadas,
-        saldo: item.saldo + (entradasAjustadas - item.entradas),
+        saidas,
+        saldo: runningBalance,
       };
     });
-  }, [baseFlow, inadimplenciaSimulada, variacaoCommodity]);
+  }, [entries, obligations, properties, initialBalance, inadimplenciaSimulada, variacaoCommodity]);
+
+  const totalEntradas = dailyFlowData.reduce((s, d) => s + d.entradas, 0);
+  const totalSaidas = dailyFlowData.reduce((s, d) => s + d.saidas, 0);
+  const saldoFinalProjetado = dailyFlowData[dailyFlowData.length - 1]?.saldo || initialBalance;
 
   const exportReport = () => {
-    toast.success("Relatório de Fluxo de Caixa exportado com sucesso!");
+    toast.success(`Relatório de Fluxo de Caixa de ${client.name} exportado com sucesso!`);
   };
 
   return (
     <AppShell
       title="Fluxo de Caixa Projetado"
-      subtitle={`Curva de liquidez e projeção diária · Cliente: ${client.name}`}
+      subtitle={`Projeção individual e curva de liquidez · Cliente: ${client.name}`}
       actions={
         <div className="flex items-center gap-2">
           <Button size="sm" variant="outline" onClick={exportReport}>
-            <Download className="size-4 mr-1" /> Exportar Relatório
+            <Download className="size-4 mr-1" /> Exportar Relatório (.xlsx)
           </Button>
         </div>
       }
     >
       <div className="space-y-6">
-        {/* GRÁFICO DA CURVA DE SALDO DIÁRIO */}
+        {/* 3 CARDS DO FLUXO DO CLIENTE */}
+        <section className="grid gap-4 sm:grid-cols-3">
+          <div className="panel p-5 space-y-1">
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              Saldo Inicial em Caixa
+            </p>
+            <p className="text-2xl font-bold num text-foreground">{brl(initialBalance)}</p>
+            <p className="text-xs text-muted-foreground">Posição atual de {client.name}</p>
+          </div>
+          <div className="panel p-5 space-y-1">
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              Saídas Previstas no Ciclo
+            </p>
+            <p className="text-2xl font-bold num text-destructive">{brl(totalSaidas)}</p>
+            <p className="text-xs text-muted-foreground">Contas, obrigações e despesas de imóveis</p>
+          </div>
+          <div className="panel p-5 space-y-1">
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              Saldo Projetado Final
+            </p>
+            <p
+              className={`text-2xl font-bold num ${saldoFinalProjetado >= 0 ? "text-emerald-600" : "text-destructive"}`}
+            >
+              {brl(saldoFinalProjetado)}
+            </p>
+            <p className="text-xs text-muted-foreground">Projeção ao fim do período</p>
+          </div>
+        </section>
+
+        {/* GRÁFICO DE CURVA DE LIQUIDEZ REAL DO CLIENTE */}
         <div className="panel p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
             <div>
               <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <LineChartIcon className="size-4 text-emerald-500" /> Curva de Liquidez Diária (Projeção 30 Dias)
+                <LineChartIcon className="size-4 text-emerald-500" /> Curva de Liquidez Diária: {client.name}
               </h3>
-              <p className="text-xs text-muted-foreground">Saldo acumulado previsto dia a dia</p>
+              <p className="text-xs text-muted-foreground">Evolução do saldo acumulado dia a dia</p>
             </div>
             <Badge variant="outline" className="text-xs text-emerald-600 border-emerald-500/30">
-              Projeção Segura
+              Dados do Cliente Ativo
             </Badge>
           </div>
 
           <div className="h-72 w-full pt-2">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={simulatedFlow} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
+              <AreaChart data={dailyFlowData} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
                 <defs>
-                  <linearGradient id="colorSaldo" x1="0" y1="0" x2="0" y2="1">
+                  <linearGradient id="colorSaldoInd" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#10b981" stopOpacity={0.4} />
                     <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
                   </linearGradient>
@@ -127,22 +228,22 @@ export function FluxoDeCaixaPage() {
                   stroke="#10b981"
                   strokeWidth={2.5}
                   fillOpacity={1}
-                  fill="url(#colorSaldo)"
+                  fill="url(#colorSaldoInd)"
                 />
               </AreaChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        {/* SIMULADOR DE CENÁRIOS WHAT-IF */}
+        {/* SIMULADOR WHAT-IF DEDICADO AO CLIENTE */}
         <div className="panel p-5 space-y-4 border-l-4 border-amber-500">
           <div className="flex items-center justify-between">
             <div>
               <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <Sliders className="size-4 text-amber-500" /> Simulador de Cenários "What-If"
+                <Sliders className="size-4 text-amber-500" /> Simulador de Cenários de Caixa de {client.name}
               </h4>
               <p className="text-xs text-muted-foreground">
-                Simule o impacto de atrasos de clientes ou oscilação de commodities no caixa
+                Teste como oscilações de preço ou atrasos afetam o saldo deste cliente
               </p>
             </div>
             <Button
@@ -158,10 +259,10 @@ export function FluxoDeCaixaPage() {
             </Button>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 pt-2">
+          <div className="grid gap-4 sm:grid-cols-2 pt-2 text-xs">
             <div className="space-y-1.5">
-              <div className="flex justify-between text-xs font-semibold">
-                <span>Inadimplência / Atraso nos Recebíveis:</span>
+              <div className="flex justify-between font-semibold">
+                <span>Atraso de Recebíveis do Cliente:</span>
                 <span className="text-destructive font-bold">{inadimplenciaSimulada}%</span>
               </div>
               <input
@@ -176,8 +277,8 @@ export function FluxoDeCaixaPage() {
             </div>
 
             <div className="space-y-1.5">
-              <div className="flex justify-between text-xs font-semibold">
-                <span>Oscilação de Preços / Câmbio:</span>
+              <div className="flex justify-between font-semibold">
+                <span>Oscilação de Preços / Cotações:</span>
                 <span className={`font-bold ${variacaoCommodity >= 0 ? "text-emerald-600" : "text-destructive"}`}>
                   {variacaoCommodity > 0 ? `+${variacaoCommodity}%` : `${variacaoCommodity}%`}
                 </span>
