@@ -38,13 +38,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -86,7 +80,7 @@ export type FinancialEntry = {
 
 export function LancamentosPage() {
   const { client } = useActiveClient();
-  const storageKey = `agrobpo:entries:${client.id}`;
+  const storageKey = "agrobpo:entries:" + client.id;
 
   const [entries, setEntries] = useState<FinancialEntry[]>(() => {
     if (typeof window === "undefined") return [];
@@ -114,7 +108,9 @@ export function LancamentosPage() {
     } catch {}
   };
 
-  const [filterType, setFilterType] = useState<"todos" | "recebidos_pagos" | "provisionados" | "pendentes" | "pagar" | "receber">("todos");
+  const [filterType, setFilterType] = useState<
+    "todos" | "recebidos_pagos" | "provisionados" | "pendentes" | "pagar" | "receber"
+  >("todos");
   const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<FinancialEntry | null>(null);
@@ -146,12 +142,12 @@ export function LancamentosPage() {
       newStatus === "recebido"
         ? "RECEBIDO"
         : newStatus === "pago"
-        ? "PAGO"
-        : newStatus === "provisionado"
-        ? "PROVISIONADO"
-        : "PENDENTE";
+          ? "PAGO"
+          : newStatus === "provisionado"
+            ? "PROVISIONADO"
+            : "PENDENTE";
 
-    toast.success(`Status atualizado para "${label}" com sucesso!`);
+    toast.success("Status atualizado para " + label + " com sucesso!");
   };
 
   // 2. SALVAR LANÇAMENTO (COM SUPORTE A PROVISIONAMENTO E PARCELAMENTO)
@@ -167,7 +163,9 @@ export function LancamentosPage() {
       return;
     }
 
-    const baseDueDate = rawDate.includes("/") ? rawDate.split("/").reverse().join("-") : rawDate || new Date().toISOString().slice(0, 10);
+    const baseDueDate = rawDate.includes("/")
+      ? rawDate.split("/").reverse().join("-")
+      : rawDate || new Date().toISOString().slice(0, 10);
 
     if (editingEntry) {
       const updated = entries.map((e) =>
@@ -182,7 +180,7 @@ export function LancamentosPage() {
               due: baseDueDate,
               status: entryStatus,
             }
-          : e
+          : e,
       );
       saveEntries(updated);
       toast.success("Lançamento atualizado com sucesso!");
@@ -192,7 +190,7 @@ export function LancamentosPage() {
 
       if (provisionType === "unico") {
         newItems.push({
-          id: `ent-${Date.now()}`,
+          id: "ent-" + Date.now(),
           clientId: client.id,
           type,
           description: desc.trim(),
@@ -205,16 +203,15 @@ export function LancamentosPage() {
           isReconciled: false,
         });
       } else if (provisionType === "parcelado") {
-        // Gera as parcelas divididas
         const parcelAmount = finalAmount / installmentCount;
         for (let i = 1; i <= installmentCount; i++) {
           const d = new Date(baseDueDate);
           d.setMonth(d.getMonth() + (i - 1));
           newItems.push({
-            id: `ent-${Date.now()}-${i}`,
+            id: "ent-" + Date.now() + "-" + i,
             clientId: client.id,
             type,
-            description: `${desc.trim()} (Parcela ${i}/${installmentCount})`,
+            description: desc.trim() + " (Parcela " + i + "/" + installmentCount + ")",
             counterparty: counterparty.trim() || client.name,
             category,
             costCenter: "Geral",
@@ -222,16 +219,15 @@ export function LancamentosPage() {
             amount: parcelAmount,
             status: i === 1 ? entryStatus : "provisionado",
             isReconciled: false,
-            installment: `${i}/${installmentCount}`,
+            installment: i + "/" + installmentCount,
           });
         }
       } else if (provisionType === "recorrente") {
-        // Provisiona o valor fixo para os próximos meses
         for (let i = 1; i <= installmentCount; i++) {
           const d = new Date(baseDueDate);
           d.setMonth(d.getMonth() + (i - 1));
           newItems.push({
-            id: `ent-${Date.now()}-${i}`,
+            id: "ent-" + Date.now() + "-" + i,
             clientId: client.id,
             type,
             description: desc.trim(),
@@ -250,7 +246,7 @@ export function LancamentosPage() {
       toast.success(
         provisionType === "unico"
           ? "Lançamento cadastrado com sucesso!"
-          : `${newItems.length} lançamentos provisionados com sucesso!`
+          : newItems.length + " lançamentos provisionados com sucesso!",
       );
       setModalOpen(false);
     }
@@ -280,7 +276,9 @@ export function LancamentosPage() {
 
   const filtered = useMemo(() => {
     return entries.filter((e) => {
-      const matchSearch = e.description.toLowerCase().includes(search.toLowerCase()) || e.counterparty.toLowerCase().includes(search.toLowerCase());
+      const matchSearch =
+        e.description.toLowerCase().includes(search.toLowerCase()) ||
+        e.counterparty.toLowerCase().includes(search.toLowerCase());
       if (!matchSearch) return false;
 
       if (filterType === "recebidos_pagos") return e.status === "recebido" || e.status === "pago";
@@ -295,7 +293,7 @@ export function LancamentosPage() {
   return (
     <AppShell
       title="Lançamentos Financeiros"
-      subtitle={`Contas a pagar, receber e provisionamento · Cliente: ${client.name}`}
+      subtitle={"Contas a pagar, receber e provisionamento · Cliente: " + client.name}
       actions={
         <Dialog open={modalOpen} onOpenChange={setModalOpen}>
           <DialogTrigger asChild>
@@ -307,7 +305,7 @@ export function LancamentosPage() {
             <DialogHeader>
               <DialogTitle>Cadastrar Lançamento / Provisão</DialogTitle>
               <DialogDescription>
-                Adicione receitas, despesas ou crie provisionamentos recorrentes para {client.name}.
+                {"Adicione receitas, despesas ou crie provisionamentos para " + client.name}
               </DialogDescription>
             </DialogHeader>
 
@@ -316,7 +314,10 @@ export function LancamentosPage() {
                 <Button
                   type="button"
                   variant={type === "receber" ? "default" : "outline"}
-                  onClick={() => { setType("receber"); setEntryStatus("pendente"); }}
+                  onClick={() => {
+                    setType("receber");
+                    setEntryStatus("pendente");
+                  }}
                   className={type === "receber" ? "bg-emerald-600 hover:bg-emerald-700 text-white font-bold" : ""}
                 >
                   <ArrowDownLeft className="size-4 mr-1 text-emerald-300" /> A Receber (Entrada)
@@ -324,7 +325,10 @@ export function LancamentosPage() {
                 <Button
                   type="button"
                   variant={type === "pagar" ? "default" : "outline"}
-                  onClick={() => { setType("pagar"); setEntryStatus("pendente"); }}
+                  onClick={() => {
+                    setType("pagar");
+                    setEntryStatus("pendente");
+                  }}
                   className={type === "pagar" ? "bg-destructive text-white font-bold" : ""}
                 >
                   <ArrowUpRight className="size-4 mr-1" /> A Pagar (Saída)
@@ -333,29 +337,47 @@ export function LancamentosPage() {
 
               <div className="space-y-1">
                 <Label>Descrição do Lançamento *</Label>
-                <Input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Ex: Honorários BSC Advogados ou Aluguel" />
+                <Input
+                  value={desc}
+                  onChange={(e) => setDesc(e.target.value)}
+                  placeholder="Ex: Honorários BSC Advogados ou Aluguel"
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <Label>Favorecido / Sacado</Label>
-                  <Input value={counterparty} onChange={(e) => setCounterparty(e.target.value)} placeholder={client.name} />
+                  <Input
+                    value={counterparty}
+                    onChange={(e) => setCounterparty(e.target.value)}
+                    placeholder={client.name}
+                  />
                 </div>
                 <div className="space-y-1">
                   <Label>Vencimento Inicial</Label>
-                  <Input value={rawDate} onChange={(e) => setRawDate(maskDate(e.target.value))} placeholder="DD/MM/AAAA" />
+                  <Input
+                    value={rawDate}
+                    onChange={(e) => setRawDate(maskDate(e.target.value))}
+                    placeholder="DD/MM/AAAA"
+                  />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <Label>Valor Total (R$) *</Label>
-                  <Input value={rawAmount} onChange={(e) => setRawAmount(maskCurrency(e.target.value))} placeholder="R$ 0,00" />
+                  <Input
+                    value={rawAmount}
+                    onChange={(e) => setRawAmount(maskCurrency(e.target.value))}
+                    placeholder="R$ 0,00"
+                  />
                 </div>
                 <div className="space-y-1">
                   <Label>Status Inicial</Label>
                   <Select value={entryStatus} onValueChange={(v: any) => setEntryStatus(v)}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="pendente">Pendente / A Vencer</SelectItem>
                       <SelectItem value={type === "receber" ? "recebido" : "pago"}>
@@ -367,7 +389,7 @@ export function LancamentosPage() {
                 </div>
               </div>
 
-              {/* SEÇÃO DE PROVISIONAMENTO / PARCELAMENTO */}
+              {/* SEÇÃO DE PROVISIONAMENTO */}
               <div className="rounded-xl border border-border bg-secondary/30 p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-foreground flex items-center gap-1.5">
@@ -409,11 +431,19 @@ export function LancamentosPage() {
                   <div className="flex items-center justify-between pt-1 text-xs">
                     <span>Número de Meses / Parcelas:</span>
                     <Select value={String(installmentCount)} onValueChange={(v) => setInstallmentCount(Number(v))}>
-                      <SelectTrigger className="h-8 w-24"><SelectValue /></SelectTrigger>
+                      <SelectTrigger className="h-8 w-24">
+                        <SelectValue />
+                      </SelectTrigger>
                       <SelectContent>
-                        {.map((num) => (
-                          <SelectItem key={num} value={String(num)}>{num}x</SelectItem>
-                        ))}
+                        <SelectItem value="2">2x</SelectItem>
+                        <SelectItem value="3">3x</SelectItem>
+                        <SelectItem value="4">4x</SelectItem>
+                        <SelectItem value="5">5x</SelectItem>
+                        <SelectItem value="6">6x</SelectItem>
+                        <SelectItem value="10">10x</SelectItem>
+                        <SelectItem value="12">12x</SelectItem>
+                        <SelectItem value="18">18x</SelectItem>
+                        <SelectItem value="24">24x</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -422,7 +452,9 @@ export function LancamentosPage() {
             </div>
 
             <DialogFooter>
-              <Button variant="outline" onClick={() => setModalOpen(false)}>Cancelar</Button>
+              <Button variant="outline" onClick={() => setModalOpen(false)}>
+                Cancelar
+              </Button>
               <Button onClick={handleSaveEntry} className="bg-primary text-primary-foreground font-bold">
                 Salvar Lançamento
               </Button>
@@ -435,7 +467,11 @@ export function LancamentosPage() {
         {/* BARRA DE FILTROS */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant={filterType === "todos" ? "default" : "outline"} onClick={() => setFilterType("todos")}>
+            <Button
+              size="sm"
+              variant={filterType === "todos" ? "default" : "outline"}
+              onClick={() => setFilterType("todos")}
+            >
               Todos ({entries.length})
             </Button>
             <Button
@@ -444,7 +480,8 @@ export function LancamentosPage() {
               onClick={() => setFilterType("recebidos_pagos")}
               className={filterType === "recebidos_pagos" ? "bg-emerald-600 text-white font-bold" : ""}
             >
-              <CheckCircle2 className="size-3.5 mr-1" /> Recebidos / Pagos ({entries.filter((e) => e.status === "recebido" || e.status === "pago").length})
+              <CheckCircle2 className="size-3.5 mr-1" /> Recebidos / Pagos (
+              {entries.filter((e) => e.status === "recebido" || e.status === "pago").length})
             </Button>
             <Button
               size="sm"
@@ -452,7 +489,8 @@ export function LancamentosPage() {
               onClick={() => setFilterType("provisionados")}
               className={filterType === "provisionados" ? "bg-blue-600 text-white font-bold" : ""}
             >
-              <Repeat className="size-3.5 mr-1" /> Provisionados ({entries.filter((e) => e.status === "provisionado").length})
+              <Repeat className="size-3.5 mr-1" /> Provisionados (
+              {entries.filter((e) => e.status === "provisionado").length})
             </Button>
             <Button
               size="sm"
@@ -460,19 +498,33 @@ export function LancamentosPage() {
               onClick={() => setFilterType("pendentes")}
               className={filterType === "pendentes" ? "bg-amber-600 text-white font-bold" : ""}
             >
-              <Clock className="size-3.5 mr-1" /> Pendentes ({entries.filter((e) => e.status === "pendente" || e.status === "atrasado").length})
+              <Clock className="size-3.5 mr-1" /> Pendentes (
+              {entries.filter((e) => e.status === "pendente" || e.status === "atrasado").length})
             </Button>
-            <Button size="sm" variant={filterType === "receber" ? "default" : "outline"} onClick={() => setFilterType("receber")}>
+            <Button
+              size="sm"
+              variant={filterType === "receber" ? "default" : "outline"}
+              onClick={() => setFilterType("receber")}
+            >
               A Receber
             </Button>
-            <Button size="sm" variant={filterType === "pagar" ? "default" : "outline"} onClick={() => setFilterType("pagar")}>
+            <Button
+              size="sm"
+              variant={filterType === "pagar" ? "default" : "outline"}
+              onClick={() => setFilterType("pagar")}
+            >
               A Pagar
             </Button>
           </div>
 
           <div className="relative min-w-[14rem]">
             <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input placeholder="Buscar..." className="h-9 pl-8 text-xs" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <Input
+              placeholder="Buscar..."
+              className="h-9 pl-8 text-xs"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
           </div>
         </div>
 
@@ -516,10 +568,16 @@ export function LancamentosPage() {
                       </td>
                       <td className="px-4 py-3 text-muted-foreground">{entry.counterparty}</td>
                       <td className="px-4 py-3">
-                        <Badge variant="secondary" className="text-xs">{entry.category}</Badge>
+                        <Badge variant="secondary" className="text-xs">
+                          {entry.category}
+                        </Badge>
                       </td>
-                      <td className={`num px-4 py-3 text-right font-bold ${isIncome ? "text-emerald-600" : "text-destructive"}`}>
-                        {isIncome ? `+ ${brl(entry.amount)}` : `- ${brl(entry.amount)}`}
+                      <td
+                        className={
+                          "num px-4 py-3 text-right font-bold " + (isIncome ? "text-emerald-600" : "text-destructive")
+                        }
+                      >
+                        {isIncome ? "+ " + brl(entry.amount) : "- " + brl(entry.amount)}
                       </td>
 
                       {/* BADGE DE STATUS COM DROPDOWN DE MUDANÇA RÁPIDA */}
@@ -532,18 +590,26 @@ export function LancamentosPage() {
                                   <CheckCircle2 className="size-3" /> {isIncome ? "Recebido" : "Pago"}
                                 </Badge>
                               ) : entry.status === "provisionado" ? (
-                                <Badge variant="outline" className="bg-blue-500/10 text-blue-600 border-blue-500/30 text-xs font-bold gap-1 hover:bg-blue-500/20">
+                                <Badge
+                                  variant="outline"
+                                  className="bg-blue-500/10 text-blue-600 border-blue-500/30 text-xs font-bold gap-1 hover:bg-blue-500/20"
+                                >
                                   <Repeat className="size-3" /> Provisionado
                                 </Badge>
                               ) : (
-                                <Badge variant="outline" className="bg-amber-500/10 text-amber-600 border-amber-500/30 text-xs font-bold gap-1 hover:bg-amber-500/20">
+                                <Badge
+                                  variant="outline"
+                                  className="bg-amber-500/10 text-amber-600 border-amber-500/30 text-xs font-bold gap-1 hover:bg-amber-500/20"
+                                >
                                   <Clock className="size-3" /> Pendente
                                 </Badge>
                               )}
                             </button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="center" className="text-xs">
-                            <DropdownMenuItem onClick={() => handleQuickChangeStatus(entry.id, isIncome ? "recebido" : "pago")}>
+                            <DropdownMenuItem
+                              onClick={() => handleQuickChangeStatus(entry.id, isIncome ? "recebido" : "pago")}
+                            >
                               <CheckCircle2 className="size-3.5 mr-1.5 text-emerald-600" />
                               Marcar como {isIncome ? "Recebido (Liquidado)" : "Pago (Liquidado)"}
                             </DropdownMenuItem>
@@ -560,10 +626,20 @@ export function LancamentosPage() {
                       </td>
 
                       <td className="px-4 py-3 text-right space-x-1">
-                        <Button size="sm" variant="ghost" className="h-8 px-2 text-primary" onClick={() => openEditModal(entry)}>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-8 px-2 text-primary"
+                          onClick={() => openEditModal(entry)}
+                        >
                           <Pencil className="size-3.5" />
                         </Button>
-                        <Button size="sm" variant="ghost" className="h-8 px-2 text-destructive hover:bg-destructive/10" onClick={() => handleDeleteEntry(entry.id)}>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-8 px-2 text-destructive hover:bg-destructive/10"
+                          onClick={() => handleDeleteEntry(entry.id)}
+                        >
                           <Trash2 className="size-3.5" />
                         </Button>
                       </td>
@@ -623,7 +699,9 @@ export function LancamentosPage() {
               <div className="space-y-1">
                 <Label>Status</Label>
                 <Select value={entryStatus} onValueChange={(v: any) => setEntryStatus(v)}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="pendente">Pendente</SelectItem>
                     <SelectItem value={type === "receber" ? "recebido" : "pago"}>
@@ -636,7 +714,9 @@ export function LancamentosPage() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditingEntry(null)}>Cancelar</Button>
+            <Button variant="outline" onClick={() => setEditingEntry(null)}>
+              Cancelar
+            </Button>
             <Button onClick={handleSaveEntry} className="bg-primary text-primary-foreground font-bold">
               Salvar Alterações
             </Button>
