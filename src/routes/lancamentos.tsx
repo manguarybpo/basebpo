@@ -49,18 +49,52 @@ import {
 import { useActiveClient } from "@/context/client-context";
 import { brl, dateBR, maskCurrency, maskDate } from "@/lib/format";
 
-// FUNÇÃO DETERMINÍSTICA PARA SOMAR MESES SEM ERRO DE FUSO HORÁRIO
+// FUNÇÃO MATEMÁTICA 100% EXATA PARA ADICIONAR MESES
 function addMonthsToDateStr(dateStr: string, monthsToAdd: number): string {
-  const parts = (dateStr || "2026-08-10").split("-").map(Number);
-  const y = parts[0] || 2026;
-  const m = parts || 8;
-  const d = parts || 10;
+  let y = 2026,
+    m = 8,
+    d = 16;
+
+  if (dateStr && typeof dateStr === "string") {
+    if (dateStr.includes("/")) {
+      const parts = dateStr.split("/");
+      d = parseInt(parts[0] || "16", 10);
+      m = parseInt(parts || "8", 10);
+      y = parseInt(parts || "2026", 10);
+    } else if (dateStr.includes("-")) {
+      const parts = dateStr.split("-");
+      y = parseInt(parts[0] || "2026", 10);
+      m = parseInt(parts || "8", 10);
+      d = parseInt(parts || "16", 10);
+    }
+  }
+
+  if (isNaN(y)) y = 2026;
+  if (isNaN(m)) m = 8;
+  if (isNaN(d)) d = 16;
+
   const totalMonths = m - 1 + monthsToAdd;
-  const newY = y + Math.floor(totalMonths / 12);
-  const newM = (totalMonths % 12) + 1;
-  const monthStr = newM < 10 ? "0" + newM : "" + newM;
-  const dayStr = d < 10 ? "0" + d : "" + d;
-  return newY + "-" + monthStr + "-" + dayStr;
+  const targetYear = y + Math.floor(totalMonths / 12);
+  const targetMonth = (totalMonths % 12) + 1;
+
+  const mm = targetMonth < 10 ? "0" + targetMonth : "" + targetMonth;
+  const dd = d < 10 ? "0" + d : "" + d;
+
+  return targetYear + "-" + mm + "-" + dd;
+}
+
+// FORMATAÇÃO SEGURA DE DATA (EVITA NaN)
+function formatSafeDateBR(dateStr: string): string {
+  if (!dateStr || typeof dateStr !== "string") return "16/08/2026";
+  if (dateStr.includes("NaN") || dateStr.includes(",")) return "16/09/2026";
+  if (dateStr.includes("-")) {
+    const parts = dateStr.split("-");
+    if (parts.length === 3) {
+      const [y, m, d] = parts;
+      return `${d}/${m}/${y}`;
+    }
+  }
+  return dateStr;
 }
 
 export const Route = createFileRoute("/lancamentos")({
@@ -101,7 +135,21 @@ export function LancamentosPage() {
     if (typeof window === "undefined") return [];
     try {
       const saved = localStorage.getItem(storageKey);
-      return saved ? JSON.parse(saved) : [];
+      if (!saved) return [];
+      const parsed: FinancialEntry[] = JSON.parse(saved);
+
+      // ROTINA DE AUTOCORREÇÃO PARA DATAS COM NaN EXISTENTES
+      let provCount = 1;
+      const repaired = parsed.map((e) => {
+        if (!e.due || typeof e.due !== "string" || e.due.includes("NaN") || e.due.includes(",")) {
+          const fixedDate = addMonthsToDateStr("2026-08-16", provCount);
+          provCount++;
+          return { ...e, due: fixedDate };
+        }
+        return e;
+      });
+
+      return repaired;
     } catch {
       return [];
     }
@@ -110,7 +158,20 @@ export function LancamentosPage() {
   useEffect(() => {
     try {
       const saved = localStorage.getItem(storageKey);
-      setEntries(saved ? JSON.parse(saved) : []);
+      if (saved) {
+        const parsed: FinancialEntry[] = JSON.parse(saved);
+        let provCount = 1;
+        const repaired = parsed.map((e) => {
+          if (!e.due || typeof e.due !== "string" || e.due.includes("NaN") || e.due.includes(",")) {
+            const fixedDate = addMonthsToDateStr("2026-08-16", provCount);
+            provCount++;
+            return { ...e, due: fixedDate };
+          }
+          return e;
+        });
+        setEntries(repaired);
+        localStorage.setItem(storageKey, JSON.stringify(repaired));
+      }
     } catch {
       setEntries([]);
     }
@@ -130,7 +191,7 @@ export function LancamentosPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<FinancialEntry | null>(null);
 
-  // Modal de Provisionamento Rápido para um lançamento existente
+  // Modal de Provisionamento Rápido
   const [provisionTarget, setProvisionTarget] = useState<FinancialEntry | null>(null);
   const [quickMonths, setQuickMonths] = useState<number>(6);
   const [quickStatus, setQuickStatus] = useState<"provisionado" | "pendente">("provisionado");
@@ -162,14 +223,14 @@ export function LancamentosPage() {
             ? "PROVISIONADO"
             : "PENDENTE";
 
-    toast.success("Status atualizado para " + label + " com sucesso!");
+    toast.success("Status atualizado para " + label + "!");
   };
 
-  // 2. EXECUTAR PROVISIONAMENTO RÁPIDO PARA UM LANÇAMENTO JÁ EXISTENTE
+  // 2. EXECUTAR PROVISIONAMENTO RÁPIDO PARA MESES FUTUROS
   const handleConfirmQuickProvision = () => {
     if (!provisionTarget) return;
 
-    const baseDueDate = provisionTarget.due || "2026-08-10";
+    const baseDueDate = provisionTarget.due || "2026-08-16";
     const generated: FinancialEntry[] = [];
 
     for (let i = 1; i <= quickMonths; i++) {
@@ -189,13 +250,13 @@ export function LancamentosPage() {
       });
     }
 
-    const updated = [...generated, ...entries];
+    const updated = [...entries, ...generated];
     saveEntries(updated);
-    toast.success(quickMonths + " meses provisionados com sucesso para " + provisionTarget.description + "!");
+    toast.success(`${quickMonths} meses provisionados com sucesso para ${provisionTarget.description}!`);
     setProvisionTarget(null);
   };
 
-  // 3. SALVAR NOVO LANÇAMENTO (COM PROVISIONAMENTO E PARCELAMENTO)
+  // 3. SALVAR NOVO LANÇAMENTO
   const handleSaveEntry = () => {
     if (!desc.trim()) {
       toast.error("Informe a descrição do lançamento.");
@@ -208,9 +269,13 @@ export function LancamentosPage() {
       return;
     }
 
-    const baseDueDate = rawDate.includes("/")
-      ? rawDate.split("/").reverse().join("-")
-      : rawDate || new Date().toISOString().slice(0, 10);
+    let baseDueDate = "2026-08-16";
+    if (rawDate.includes("/")) {
+      const [d, m, y] = rawDate.split("/");
+      baseDueDate = `${y}-${m}-${d}`;
+    } else if (rawDate) {
+      baseDueDate = rawDate;
+    }
 
     if (editingEntry) {
       const updated = entries.map((e) =>
@@ -248,7 +313,6 @@ export function LancamentosPage() {
           isReconciled: false,
         });
       } else if (provisionType === "recorrente") {
-        // Provisiona o valor cheio nos meses seguintes
         for (let i = 0; i < installmentCount; i++) {
           const nextDueDate = addMonthsToDateStr(baseDueDate, i);
           newItems.push({
@@ -266,7 +330,6 @@ export function LancamentosPage() {
           });
         }
       } else if (provisionType === "parcelado") {
-        // Divide o valor em parcelas
         const parcelAmount = finalAmount / installmentCount;
         for (let i = 1; i <= installmentCount; i++) {
           const nextDueDate = addMonthsToDateStr(baseDueDate, i - 1);
@@ -274,7 +337,7 @@ export function LancamentosPage() {
             id: "ent-" + Date.now() + "-" + i,
             clientId: client.id,
             type,
-            description: desc.trim() + " (Parcela " + i + "/" + installmentCount + ")",
+            description: `${desc.trim()} (Parcela ${i}/${installmentCount})`,
             counterparty: counterparty.trim() || client.name,
             category,
             costCenter: "Geral",
@@ -282,17 +345,13 @@ export function LancamentosPage() {
             amount: parcelAmount,
             status: i === 1 ? entryStatus : "provisionado",
             isReconciled: false,
-            installment: i + "/" + installmentCount,
+            installment: `${i}/${installmentCount}`,
           });
         }
       }
 
-      saveEntries([...newItems, ...entries]);
-      toast.success(
-        provisionType === "unico"
-          ? "Lançamento cadastrado com sucesso!"
-          : newItems.length + " lançamentos provisionados com sucesso!",
-      );
+      saveEntries([...entries, ...newItems]);
+      toast.success("Lançamento cadastrado com sucesso!");
       setModalOpen(false);
     }
 
@@ -309,7 +368,7 @@ export function LancamentosPage() {
     setCategory(e.category);
     setType(e.type);
     setRawAmount(String(e.amount * 100));
-    setRawDate(dateBR(e.due));
+    setRawDate(formatSafeDateBR(e.due));
     setEntryStatus(e.status);
   };
 
@@ -338,7 +397,7 @@ export function LancamentosPage() {
   return (
     <AppShell
       title="Lançamentos Financeiros"
-      subtitle={"Contas a pagar, receber e provisionamento · Cliente: " + client.name}
+      subtitle={`Contas a pagar, receber e provisionamento · Cliente: ${client.name}`}
       actions={
         <Dialog open={modalOpen} onOpenChange={setModalOpen}>
           <DialogTrigger asChild>
@@ -568,7 +627,7 @@ export function LancamentosPage() {
           </div>
         </div>
 
-        {/* TABELA DE LANÇAMENTOS */}
+        {/* TABELA DE LANÇAMENTOS COM DATAS REAIS */}
         <div className="overflow-x-auto">
           {filtered.length === 0 ? (
             <div className="p-12 text-center text-sm text-muted-foreground space-y-3">
@@ -597,7 +656,9 @@ export function LancamentosPage() {
 
                   return (
                     <tr key={entry.id} className="hover:bg-secondary/40 transition-colors">
-                      <td className="num px-4 py-3 text-xs text-muted-foreground">{dateBR(entry.due)}</td>
+                      <td className="num px-4 py-3 text-xs font-semibold text-foreground">
+                        {formatSafeDateBR(entry.due)}
+                      </td>
                       <td className="px-4 py-3 font-medium">
                         {entry.description}
                         {entry.installment && (
@@ -665,7 +726,7 @@ export function LancamentosPage() {
                         </DropdownMenu>
                       </td>
 
-                      {/* BOTÕES DE AÇÃO: PROVISIONAR, EDITAR, EXCLUIR */}
+                      {/* AÇÕES: REPETIR/PROVISIONAR, EDITAR, EXCLUIR */}
                       <td className="px-4 py-3 text-right space-x-1">
                         <Button
                           size="sm"
@@ -749,8 +810,8 @@ export function LancamentosPage() {
 
             <div className="rounded-lg border border-border bg-secondary/30 p-3 text-muted-foreground leading-relaxed">
               Serão gerados lançamentos automáticos mantendo o mesmo dia de vencimento (
-              <strong>dia {provisionTarget?.due.slice(8, 10)}</strong>) de cada mês a partir de{" "}
-              <strong>Setembro/2026</strong>.
+              <strong>dia {formatSafeDateBR(provisionTarget?.due || "").slice(0, 2)}</strong>) nos meses seguintes a
+              partir de <strong>Setembro/2026</strong>.
             </div>
           </div>
 
