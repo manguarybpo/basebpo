@@ -5,7 +5,7 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { useActiveClient } from "@/context/client-context";
-import { useAuth, MASTER_EMAIL } from "@/context/auth-context";
+import { useAuth } from "@/context/auth-context";
 import {
   fetchAccessPairs,
   fetchUsersWithRoles,
@@ -64,7 +64,7 @@ export function ClientAccessPanel() {
       });
       toast.success(next ? "Acesso autorizado" : "Acesso removido");
     } catch {
-      toast.error("Não foi possível alterar o acesso (somente o administrador pode).");
+      toast.error("Não foi possível alterar o acesso (somente um Super Administrador pode).");
     } finally {
       setBusy(null);
     }
@@ -82,10 +82,7 @@ export function ClientAccessPanel() {
     return (
       <div className="panel flex items-start gap-3 p-6 text-sm text-muted-foreground">
         <ShieldCheck className="mt-0.5 size-4 text-primary" />
-        <span>
-          Somente a conta mestre <strong>{MASTER_EMAIL}</strong> pode autorizar ou remover o acesso
-          de usuários aos clientes.
-        </span>
+        <span>Somente um Super Administrador pode autorizar ou remover o acesso de usuários aos clientes.</span>
       </div>
     );
   }
@@ -94,8 +91,8 @@ export function ClientAccessPanel() {
     <div className="space-y-4">
       <div className="panel flex flex-wrap items-center gap-3 p-4 text-sm text-muted-foreground">
         <ShieldCheck className="size-4 text-primary" />
-        Autorize ou remova o acesso de cada usuário a cada cliente. Apenas a conta mestre
-        ({MASTER_EMAIL}) pode alterar estas permissões.
+        Autorize ou remova o acesso de cada usuário a cada cliente. Apenas um Super Administrador pode alterar
+        estas permissões.
       </div>
 
       <div className="max-w-sm">
