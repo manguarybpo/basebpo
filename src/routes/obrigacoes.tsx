@@ -271,6 +271,17 @@ export function ObrigacoesPage() {
                   >
                     <Pencil className="size-3.5" /> Editar
                   </Button>
+                  <AvisarCliente
+                    clientId={item.clientId}
+                    item={{
+                      clientName: client.name,
+                      title: item.title,
+                      amount: item.amount,
+                      due: item.due,
+                      docName: item.docName,
+                    }}
+                    label="Avisar"
+                  />
                   <Button
                     size="sm"
                     variant="ghost"
