@@ -22,6 +22,10 @@ import {
   SlidersHorizontal,
   Trash2,
   UploadCloud,
+  UserCheck,
+  UserX,
+  Users,
+  Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
@@ -55,7 +59,7 @@ export const Route = createFileRoute("/obrigacoes")({
       { title: "Obrigações & Central de Avisos — BPO Flow" },
       {
         name: "description",
-        content: "Gestão de obrigações, contas de imóveis integradas, histórico de envios e edição.",
+        content: "Gestão de obrigações, contas de imóveis e pagamentos por terceiros.",
       },
     ],
   }),
@@ -77,6 +81,11 @@ export type ObligationItem = {
   docName?: string;
   docUrl?: string;
   code?: string;
+  paidByThirdParty?: {
+    isThirdParty: boolean;
+    payerName: string;
+    needsReimbursement: boolean;
+  };
 };
 
 export function ObrigacoesPage() {
@@ -184,14 +193,13 @@ export function ObrigacoesPage() {
     } catch {}
   };
 
-  // UNIFICAÇÃO COM PRECEDÊNCIA CORRETA
+  // UNIFICAÇÃO COM AS DESPESAS DOS IMÓVEIS
   const allObligations = useMemo(() => {
     const list: ObligationItem[] = [...obligations];
 
     properties.forEach((prop) => {
       (prop.expenses || []).forEach((exp: any) => {
         const fakeId = `prop-ob-${prop.id}-${exp.id}`;
-        // Só adiciona se o item ainda não foi modificado/salvo no array obligations
         const alreadyExists = list.some(
           (o) =>
             o.id === fakeId ||
@@ -222,7 +230,13 @@ export function ObrigacoesPage() {
   const [editingItem, setEditingItem] = useState<ObligationItem | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
 
-  // Form states
+  // Modal de Baixa / Pagamento (Próprio vs Terceiro)
+  const [payTarget, setPayTarget] = useState<ObligationItem | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<"proprio" | "terceiro">("proprio");
+  const [thirdPartyName, setThirdPartyName] = useState("Inquilino");
+  const [needsReimbursement, setNeedsReimbursement] = useState(false);
+
+  // Form states para edição
   const [formTitle, setFormTitle] = useState("");
   const [formCategory, setFormCategory] = useState("Fornecedor");
   const [formAmount, setFormAmount] = useState("");
@@ -293,29 +307,42 @@ export function ObrigacoesPage() {
     toast.success("Obrigação excluída do sistema!");
   };
 
-  // MARCAR PAGO COM PERSISTÊNCIA REAL
-  const handleTogglePaid = (item: ObligationItem) => {
-    const nextStatus: ObligationItem["status"] = item.status === "pago" ? "pendente" : "pago";
+  // EXECUTA A BAIXA: SE PAGO POR TERCEIRO, NÃO ALTERA O CAIXA DO CLIENTE
+  const handleConfirmPayment = () => {
+    if (!payTarget) return;
 
-    const exists = obligations.some((o) => o.id === item.id);
+    const isThird = paymentMethod === "terceiro";
+    const exists = obligations.some((o) => o.id === payTarget.id);
+
+    const paidItemData: ObligationItem = {
+      ...payTarget,
+      status: "pago",
+      paidByThirdParty: isThird
+        ? {
+            isThirdParty: true,
+            payerName: thirdPartyName.trim() || "Terceiro",
+            needsReimbursement,
+          }
+        : undefined,
+    };
+
     let updated: ObligationItem[];
-
     if (exists) {
-      updated = obligations.map((o) => (o.id === item.id ? { ...o, status: nextStatus } : o));
+      updated = obligations.map((o) => (o.id === payTarget.id ? paidItemData : o));
     } else {
-      updated = [{ ...item, status: nextStatus }, ...obligations];
+      updated = [paidItemData, ...obligations];
     }
 
     saveObligations(updated);
 
-    // Se marcou como pago, cria ou atualiza também o lançamento correspondente para refletir na conciliação e no DRE
-    if (nextStatus === "pago") {
+    // SE FOI PAGO COM SALDO PRÓPRIO DO CLIENTE: Gera o lançamento no caixa para conciliar
+    if (!isThird) {
       try {
         const entriesRaw = localStorage.getItem(entriesKey);
         const curEntries = entriesRaw ? JSON.parse(entriesRaw) : [];
-        const entryId = `entry-from-ob-${item.id}`;
+        const entryId = `entry-from-ob-${payTarget.id}`;
         const alreadyHasEntry = curEntries.some(
-          (e: any) => e.id === entryId || (e.description === item.title && e.amount === item.amount),
+          (e: any) => e.id === entryId || (e.description === payTarget.title && e.amount === payTarget.amount),
         );
 
         if (!alreadyHasEntry) {
@@ -323,26 +350,35 @@ export function ObrigacoesPage() {
             id: entryId,
             clientId: client.id,
             type: "pagar",
-            description: item.title,
-            counterparty: item.responsible || client.name,
-            category: item.category || "Imóvel / Moradia",
-            costCenter: item.propertyName || "Geral",
-            due: item.due,
-            amount: item.amount,
+            description: payTarget.title,
+            counterparty: payTarget.responsible || client.name,
+            category: payTarget.category || "Imóvel / Moradia",
+            costCenter: payTarget.propertyName || "Geral",
+            due: payTarget.due,
+            amount: payTarget.amount,
             status: "pago",
             isReconciled: false,
           };
           localStorage.setItem(entriesKey, JSON.stringify([newEntry, ...curEntries]));
         }
       } catch {}
+      toast.success(`Conta quitada com saldo do cliente!`);
+    } else {
+      toast.success(`Conta quitada por Terceiro (${thirdPartyName})! Seu fluxo de caixa não foi deduzido.`);
     }
 
-    toast.success(
-      nextStatus === "pago" ? `Obrigação "${item.title}" marcada como PAGA!` : `Obrigação reaberta como PENDENTE!`,
-    );
+    setPayTarget(null);
   };
 
-  // Diálogo de Aviso
+  const handleReopen = (item: ObligationItem) => {
+    const updated = obligations.map((o) =>
+      o.id === item.id ? { ...o, status: "pendente" as const, paidByThirdParty: undefined } : o,
+    );
+    saveObligations(updated);
+    toast.info("Obrigação reaberta como PENDENTE!");
+  };
+
+  // Diálogo de Aviso WhatsApp
   const [noticeItem, setNoticeItem] = useState<ObligationItem | null>(null);
   const [sendChannel, setSendChannel] = useState<"WhatsApp" | "E-mail">("WhatsApp");
   const [includeDocLink, setIncludeDocLink] = useState(true);
@@ -421,7 +457,7 @@ export function ObrigacoesPage() {
   return (
     <AppShell
       title="Obrigações Financeiras"
-      subtitle={`Gestão de contas e avisos no WhatsApp · Cliente: ${client.name}`}
+      subtitle={`Gestão de contas, imóveis e pagamentos por terceiros · Cliente: ${client.name}`}
       actions={
         <div className="flex items-center gap-2">
           <Badge variant="outline" className="text-xs border-primary/40 text-primary py-1 px-3">
@@ -490,84 +526,112 @@ export function ObrigacoesPage() {
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
-            {filtered.map((item) => (
-              <div
-                key={item.id}
-                className="panel p-5 space-y-4 border border-border hover:border-primary/40 transition-all bg-card"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <h3 className="font-bold text-sm text-foreground leading-snug">{item.title}</h3>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      {item.category} · comp. {item.competence} · vence <strong>{dateBR(item.due)}</strong>
-                    </p>
-                    {item.propertyName && (
-                      <Badge variant="outline" className="text-[10px] border-primary/30 text-primary mt-1">
-                        <Building2 className="size-2.5 mr-1" /> {item.propertyName}
-                      </Badge>
-                    )}
-                  </div>
-                  <Badge
-                    variant="outline"
-                    className={`text-[10px] uppercase font-bold px-2 py-0.5 ${
-                      item.status === "pago"
-                        ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/30"
-                        : item.status === "atrasado"
-                          ? "bg-destructive/10 text-destructive border-destructive/30"
-                          : "bg-amber-500/10 text-amber-600 border-amber-500/30"
-                    }`}
-                  >
-                    {item.status}
-                  </Badge>
-                </div>
+            {filtered.map((item) => {
+              const isPaidByThird = item.paidByThirdParty?.isThirdParty;
 
-                <div className="flex items-center justify-between">
-                  <p className="text-xl font-bold num text-foreground">{brl(item.amount)}</p>
-                  <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                    <Eye className="size-3 text-primary" /> visível ao cliente
-                  </span>
-                </div>
+              return (
+                <div
+                  key={item.id}
+                  className="panel p-5 space-y-4 border border-border hover:border-primary/40 transition-all bg-card"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <h3 className="font-bold text-sm text-foreground leading-snug">{item.title}</h3>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        {item.category} · comp. {item.competence} · vence <strong>{dateBR(item.due)}</strong>
+                      </p>
 
-                <div className="pt-2 border-t border-border flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <Button
-                      size="sm"
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                        {item.propertyName && (
+                          <Badge variant="outline" className="text-[10px] border-primary/30 text-primary">
+                            <Building2 className="size-2.5 mr-1" /> {item.propertyName}
+                          </Badge>
+                        )}
+                        {isPaidByThird && (
+                          <Badge className="bg-purple-500/15 text-purple-600 border border-purple-500/30 text-[10px] font-bold">
+                            👤 Pago por: {item.paidByThirdParty?.payerName} (Sem débito no caixa)
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+
+                    <Badge
                       variant="outline"
-                      className="h-8 text-xs gap-1"
-                      onClick={() => openEditModal(item)}
+                      className={`text-[10px] uppercase font-bold px-2 py-0.5 ${
+                        item.status === "pago"
+                          ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/30"
+                          : item.status === "atrasado"
+                            ? "bg-destructive/10 text-destructive border-destructive/30"
+                            : "bg-amber-500/10 text-amber-600 border-amber-500/30"
+                      }`}
                     >
-                      <Pencil className="size-3" /> Editar
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-8 text-xs text-destructive hover:bg-destructive/10"
-                      onClick={() => handleDelete(item.id)}
-                    >
-                      <Trash2 className="size-3.5" />
-                    </Button>
+                      {item.status}
+                    </Badge>
                   </div>
 
-                  <div className="flex items-center gap-1.5">
-                    <Button
-                      size="sm"
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-8 text-xs gap-1"
-                      onClick={() => handleOpenNotice(item)}
-                    >
-                      <MessageCircle className="size-3.5" /> Avisar WhatsApp
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant={item.status === "pago" ? "secondary" : "default"}
-                      className={`h-8 text-xs font-bold ${item.status === "pago" ? "bg-secondary" : "bg-emerald-600 hover:bg-emerald-700 text-white"}`}
-                      onClick={() => handleTogglePaid(item)}
-                    >
-                      {item.status === "pago" ? "Reabrir" : "Marcar Pago"}
-                    </Button>
+                  <div className="flex items-center justify-between">
+                    <p className="text-xl font-bold num text-foreground">{brl(item.amount)}</p>
+                    <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+                      <Eye className="size-3 text-primary" /> visível ao cliente
+                    </span>
+                  </div>
+
+                  <div className="pt-2 border-t border-border flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-xs gap-1"
+                        onClick={() => openEditModal(item)}
+                      >
+                        <Pencil className="size-3" /> Editar
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-8 text-xs text-destructive hover:bg-destructive/10"
+                        onClick={() => handleDelete(item.id)}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-8 text-xs gap-1"
+                        onClick={() => handleOpenNotice(item)}
+                      >
+                        <MessageCircle className="size-3.5" /> Avisar WhatsApp
+                      </Button>
+
+                      {item.status !== "pago" ? (
+                        <Button
+                          size="sm"
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-8 text-xs"
+                          onClick={() => {
+                            setPayTarget(item);
+                            setPaymentMethod("proprio");
+                            setThirdPartyName("Inquilino");
+                          }}
+                        >
+                          Marcar Pago
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          className="h-8 text-xs"
+                          onClick={() => handleReopen(item)}
+                        >
+                          Reabrir
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
 
             {filtered.length === 0 && (
               <div className="col-span-2 panel p-12 text-center text-xs text-muted-foreground">
@@ -649,6 +713,82 @@ export function ObrigacoesPage() {
           </div>
         </TabsContent>
       </Tabs>
+
+      {/* 🌟 MODAL DE BAIXA: SALDO PRÓPRIO VS PAGO POR TERCEIRO */}
+      <Dialog open={!!payTarget} onOpenChange={(open) => !open && setPayTarget(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CheckCircle2 className="size-5 text-emerald-500" /> Confirmar Pagamento da Conta
+            </DialogTitle>
+            <DialogDescription>
+              Selecione quem realizou o pagamento de{" "}
+              <strong>
+                {payTarget?.title} ({payTarget ? brl(payTarget.amount) : ""})
+              </strong>
+              .
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2 text-xs">
+            <div className="space-y-1.5">
+              <Label className="font-bold">Quem pagou esta conta?</Label>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  variant={paymentMethod === "proprio" ? "default" : "outline"}
+                  onClick={() => setPaymentMethod("proprio")}
+                  className={paymentMethod === "proprio" ? "bg-primary font-bold" : ""}
+                >
+                  <Wallet className="size-3.5 mr-1" /> Saldo do Cliente
+                </Button>
+                <Button
+                  type="button"
+                  variant={paymentMethod === "terceiro" ? "default" : "outline"}
+                  onClick={() => setPaymentMethod("terceiro")}
+                  className={
+                    paymentMethod === "terceiro" ? "bg-purple-600 hover:bg-purple-700 text-white font-bold" : ""
+                  }
+                >
+                  <Users className="size-3.5 mr-1" /> Pago por Terceiro
+                </Button>
+              </div>
+            </div>
+
+            {paymentMethod === "terceiro" ? (
+              <div className="rounded-xl border border-purple-500/30 bg-purple-500/10 p-3.5 space-y-3">
+                <div className="space-y-1">
+                  <Label>Nome de quem pagou *</Label>
+                  <Input
+                    placeholder="Ex: Inquilino, Carlos Silva, Sócio..."
+                    value={thirdPartyName}
+                    onChange={(e) => setThirdPartyName(e.target.value)}
+                  />
+                </div>
+
+                <div className="rounded-md bg-background/80 p-2.5 text-muted-foreground leading-relaxed">
+                  ✅ <strong>Sem saída de caixa:</strong> A conta do imóvel será marcada como quitada, mas o saldo da
+                  sua conta bancária <strong>não será deduzido</strong>.
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-lg border border-border bg-secondary/30 p-3 text-muted-foreground leading-relaxed">
+                O valor de <strong>{payTarget ? brl(payTarget.amount) : ""}</strong> será lançado normalmente como
+                despesa paga e estará pronto para conciliação no extrato bancário.
+              </div>
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPayTarget(null)}>
+              Cancelar
+            </Button>
+            <Button onClick={handleConfirmPayment} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold">
+              Confirmar Quitação
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* MODAL DE EDIÇÃO DE OBRIGAÇÃO */}
       <Dialog open={!!editingItem} onOpenChange={(open) => !open && setEditingItem(null)}>

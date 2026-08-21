@@ -7,10 +7,8 @@ import {
   Check,
   CheckCheck,
   CheckCircle2,
-  ClipboardPaste,
   Clock,
   Download,
-  FileCode2,
   FileSpreadsheet,
   FileText,
   FileUp,
@@ -24,7 +22,6 @@ import {
   RefreshCw,
   Search,
   Sparkles,
-  Split,
   Trash2,
   UploadCloud,
   Wallet,
@@ -45,10 +42,8 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useActiveClient } from "@/context/client-context";
-import { brl, dateBR } from "@/lib/format";
+import { brl, dateBR, maskCurrency } from "@/lib/format";
 
 export const Route = createFileRoute("/conciliacao")({
   head: () => ({
@@ -56,7 +51,7 @@ export const Route = createFileRoute("/conciliacao")({
       { title: "Conciliação Bancária — BPO Flow" },
       {
         name: "description",
-        content: "Conciliação bancária inteligente por banco e conta com integração de lançamentos.",
+        content: "Conciliação bancária inteligente por banco e conta com seleção de contas.",
       },
     ],
   }),
@@ -67,16 +62,16 @@ export type ClientBankAccount = {
   id: string;
   clientId: string;
   bankName: string;
-  type: "corrente" | "aplicacao" | "carteira";
+  type: "corrente" | "aplicacao" | "carteira" | "poupanca";
   code: string;
   agency: string;
   account: string;
+  initialBalance: number;
 };
 
 export function ConciliacaoPage() {
   const { client } = useActiveClient();
   const accountsKey = `agrobpo:accounts:${client.id}`;
-  const linesKey = `agrobpo:banklines:${client.id}`;
   const entriesKey = `agrobpo:entries:${client.id}`;
 
   const [clientAccounts, setClientAccounts] = useState<ClientBankAccount[]>(() => {
@@ -87,25 +82,16 @@ export function ConciliacaoPage() {
         ? JSON.parse(saved)
         : [
             {
-              id: "acc-inter",
+              id: "acc-nubank",
               clientId: client.id,
-              bankName: "Banco Inter",
+              bankName: "Nubank (NuConta)",
               type: "corrente",
-              code: "077",
+              code: "260",
               agency: "0001",
-              account: "982104-5",
+              account: "1234567-8",
+              initialBalance: 0,
             },
           ];
-    } catch {
-      return [];
-    }
-  });
-
-  const [bankLines, setBankLines] = useState<any[]>(() => {
-    if (typeof window === "undefined") return [];
-    try {
-      const saved = localStorage.getItem(linesKey);
-      return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
     }
@@ -125,12 +111,17 @@ export function ConciliacaoPage() {
     try {
       const savedAcc = localStorage.getItem(accountsKey);
       if (savedAcc) setClientAccounts(JSON.parse(savedAcc));
-      const savedLines = localStorage.getItem(linesKey);
-      if (savedLines) setBankLines(JSON.parse(savedLines));
       const savedEnt = localStorage.getItem(entriesKey);
       if (savedEnt) setEntries(JSON.parse(savedEnt));
     } catch {}
-  }, [client.id, accountsKey, linesKey, entriesKey]);
+  }, [client.id, accountsKey, entriesKey]);
+
+  const saveAccounts = (newAccs: ClientBankAccount[]) => {
+    setClientAccounts(newAccs);
+    try {
+      localStorage.setItem(accountsKey, JSON.stringify(newAccs));
+    } catch {}
+  };
 
   const saveEntries = (newEntries: any[]) => {
     setEntries(newEntries);
@@ -139,32 +130,120 @@ export function ConciliacaoPage() {
     } catch {}
   };
 
-  const saveLines = (newLines: any[]) => {
-    setBankLines(newLines);
-    try {
-      localStorage.setItem(linesKey, JSON.stringify(newLines));
-    } catch {}
+  // Modais de Contas Bancárias
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [editingAccount, setEditingAccount] = useState<ClientBankAccount | null>(null);
+
+  const [bName, setBName] = useState("");
+  const [bType, setBType] = useState<ClientBankAccount["type"]>("corrente");
+  const [bAgency, setBAgency] = useState("");
+  const [bAccount, setBAccount] = useState("");
+  const [bBalance, setBBalance] = useState("");
+
+  // Modal de Conciliação / Baixa em Conta Selecionada
+  const [reconcileTarget, setReconcileTarget] = useState<any | null>(null);
+  const [selectedAccountId, setSelectedAccountId] = useState<string>("");
+  const [settlementDate, setSettlementDate] = useState<string>(new Date().toISOString().slice(0, 10));
+
+  // 1. SALVAR / EDITAR CONTA BANCÁRIA
+  const handleSaveAccount = () => {
+    if (!bName.trim()) {
+      toast.error("Informe o nome do banco.");
+      return;
+    }
+
+    const initBal = Number(bBalance.replace(/\D/g, "")) / 100 || Number(bBalance) || 0;
+
+    if (editingAccount) {
+      const updated = clientAccounts.map((a) =>
+        a.id === editingAccount.id
+          ? {
+              ...a,
+              bankName: bName.trim(),
+              type: bType,
+              agency: bAgency.trim() || "0001",
+              account: bAccount.trim() || "00000-0",
+              initialBalance: initBal,
+            }
+          : a,
+      );
+      saveAccounts(updated);
+      toast.success("Conta bancária atualizada com sucesso!");
+      setEditingAccount(null);
+    } else {
+      const newAcc: ClientBankAccount = {
+        id: `acc-${Date.now()}`,
+        clientId: client.id,
+        bankName: bName.trim(),
+        type: bType,
+        code: "000",
+        agency: bAgency.trim() || "0001",
+        account: bAccount.trim() || "00000-0",
+        initialBalance: initBal,
+      };
+      saveAccounts([...clientAccounts, newAcc]);
+      toast.success(`Conta "${newAcc.bankName}" cadastrada com sucesso!`);
+    }
+
+    setBName("");
+    setBAgency("");
+    setBAccount("");
+    setBBalance("");
+    setAccountModalOpen(false);
   };
 
-  const [activeTab, setActiveTab] = useState<"extrato" | "lancamentos">("lancamentos");
-  const [activeAccountId, setActiveAccountId] = useState<string>(clientAccounts[0]?.id || "acc-inter");
-  const [search, setSearch] = useState("");
+  const openEditAccount = (acc: ClientBankAccount) => {
+    setEditingAccount(acc);
+    setBName(acc.bankName);
+    setBType(acc.type);
+    setBAgency(acc.agency);
+    setBAccount(acc.account);
+    setBBalance(String(acc.initialBalance || 0));
+    setAccountModalOpen(true);
+  };
 
-  // Dar Baixa e Conciliar um lançamento interno
-  const handleReconcileInternalEntry = (entry: any) => {
-    const accountObj = clientAccounts.find((a) => a.id === activeAccountId) || clientAccounts[0];
+  const handleDeleteAccount = (id: string) => {
+    const updated = clientAccounts.filter((a) => a.id !== id);
+    saveAccounts(updated);
+    toast.success("Conta bancária removida!");
+  };
+
+  // 2. ABRIR MODAL PARA CONCILIAR NA CONTA ESCOLHIDA
+  const openReconcileModal = (entry: any) => {
+    setReconcileTarget(entry);
+    setSelectedAccountId(clientAccounts[0]?.id || "");
+    setSettlementDate(entry.due || new Date().toISOString().slice(0, 10));
+  };
+
+  // 3. CONFIRMAR CONCILIAÇÃO
+  const handleConfirmReconcile = () => {
+    if (!reconcileTarget) return;
+
+    const accountObj = clientAccounts.find((a) => a.id === selectedAccountId) || clientAccounts[0];
+    const targetAccountName = accountObj?.bankName || "Conta Corrente";
+
     const updated = entries.map((e) =>
-      e.id === entry.id
+      e.id === reconcileTarget.id
         ? {
             ...e,
             isReconciled: true,
             status: e.type === "receber" ? "recebido" : "pago",
-            reconciledAccount: accountObj?.bankName,
+            reconciledAccount: targetAccountName,
+            reconciledDate: settlementDate,
           }
         : e,
     );
+
     saveEntries(updated);
-    toast.success(`Lançamento "${entry.description}" concilidado na conta ${accountObj?.bankName || "Corrente"}!`);
+    toast.success(`Lançamento "${reconcileTarget.description}" concilidado na conta ${targetAccountName}!`);
+    setReconcileTarget(null);
+  };
+
+  // 4. DESFAZER CONCILIAÇÃO
+  const handleUndoReconcile = (id: string) => {
+    const updated = entries.map((e) => (e.id === id ? { ...e, isReconciled: false, reconciledAccount: undefined } : e));
+    saveEntries(updated);
+    toast.success("Conciliação desfeita!");
   };
 
   const unconciliatedEntries = entries.filter((e) => !e.isReconciled);
@@ -172,162 +251,317 @@ export function ConciliacaoPage() {
   return (
     <AppShell
       title="Conciliação Bancária"
-      subtitle={`Cruzamento de extrato e liquidação de lançamentos · Cliente: ${client.name}`}
+      subtitle={`Gestão de contas e liquidação de lançamentos · Cliente: ${client.name}`}
       actions={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            onClick={() => {
+              setEditingAccount(null);
+              setBName("");
+              setBAgency("0001");
+              setBAccount("");
+              setBBalance("");
+              setAccountModalOpen(true);
+            }}
+            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+          >
+            <Plus className="size-4 mr-1" /> Nova Conta Bancária
+          </Button>
+
           <Link to="/lancamentos">
             <Button size="sm" variant="outline">
-              <Plus className="size-4 mr-1" /> Novo Lançamento
+              <Receipt className="size-4 mr-1" /> Ver Lançamentos
             </Button>
           </Link>
         </div>
       }
     >
-      <div className="space-y-4">
-        {/* SELETOR DE CONTAS BANCÁRIAS DO CLIENTE */}
-        <section className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
-          <div className="flex flex-wrap items-center gap-2">
-            {clientAccounts.map((acc) => (
-              <button
-                key={acc.id}
-                type="button"
-                onClick={() => setActiveAccountId(acc.id)}
-                className={`flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-medium transition-all ${
-                  acc.id === activeAccountId
-                    ? "border-primary bg-primary/10 text-primary font-bold shadow-sm"
-                    : "border-border bg-card text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
-                }`}
-              >
-                <Landmark className="size-3.5 text-primary" />
-                <span>{acc.bankName}</span>
-                <span className="num text-[11px] opacity-70">({acc.account})</span>
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              variant={activeTab === "lancamentos" ? "default" : "outline"}
-              onClick={() => setActiveTab("lancamentos")}
-              className={activeTab === "lancamentos" ? "bg-emerald-600 text-white font-bold" : ""}
-            >
-              <Receipt className="size-3.5 mr-1.5" /> Lançamentos a Conciliar ({unconciliatedEntries.length})
-            </Button>
-            <Button
-              size="sm"
-              variant={activeTab === "extrato" ? "default" : "outline"}
-              onClick={() => setActiveTab("extrato")}
-            >
-              <FileText className="size-3.5 mr-1.5" /> Extrato OFX/CSV ({bankLines.length})
-            </Button>
-          </div>
-        </section>
-
-        {/* ABA 1: LANÇAMENTOS DO CLIENTE PRONTOS PARA CONCILIAÇÃO / BAIXA */}
-        {activeTab === "lancamentos" && (
-          <div className="panel p-5 space-y-4">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <div>
-                <h3 className="text-sm font-bold text-foreground">Lançamentos Financeiros de {client.name}</h3>
-                <p className="text-xs text-muted-foreground">
-                  Clique em "Conciliar" para vincular e dar baixa na conta bancária ativa
-                </p>
-              </div>
-              <Badge variant="outline" className="text-xs">
-                {entries.length} lançamentos totais
-              </Badge>
+      <div className="space-y-6">
+        {/* SEÇÃO DE CONTAS BANCÁRIAS CADASTRADAS */}
+        <div className="panel p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+            <div>
+              <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                <Landmark className="size-4 text-primary" /> Contas Bancárias de {client.name}
+              </h3>
+              <p className="text-xs text-muted-foreground">Adicione, edite ou exclua as contas e bancos do cliente</p>
             </div>
+            <Badge variant="outline" className="text-xs">
+              {clientAccounts.length} contas ativas
+            </Badge>
+          </div>
 
-            {entries.length === 0 ? (
-              <div className="py-12 text-center text-sm text-muted-foreground space-y-2">
-                <Receipt className="mx-auto size-8 text-muted-foreground/40" />
-                <p className="font-semibold text-foreground">Nenhum lançamento cadastrado.</p>
-                <Link to="/lancamentos">
-                  <Button size="sm">Ir para Lançamentos</Button>
-                </Link>
-              </div>
-            ) : (
-              <div className="divide-y divide-border/60 text-sm">
-                {entries.map((entry) => {
-                  const isIncome = entry.type === "receber";
-
-                  return (
-                    <div
-                      key={entry.id}
-                      className="py-3.5 flex items-center justify-between gap-3 hover:bg-secondary/20 px-2 rounded-lg transition-colors"
-                    >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <strong className="text-foreground text-xs">{entry.description}</strong>
-                          <Badge variant="secondary" className="text-[9px]">
-                            {entry.category}
-                          </Badge>
-                          {entry.isReconciled ? (
-                            <Badge className="bg-emerald-500/15 text-emerald-600 border border-emerald-500/30 text-[9px] gap-1">
-                              <CheckCircle2 className="size-2.5" /> Conciliado (
-                              {entry.reconciledAccount || "Conta Corrente"})
-                            </Badge>
-                          ) : (
-                            <Badge variant="outline" className="text-amber-600 border-amber-500/30 text-[9px]">
-                              Pendente de Conciliação
-                            </Badge>
-                          )}
-                        </div>
-                        <p className="text-xs text-muted-foreground mt-0.5">
-                          Vencimento: {dateBR(entry.due)} · Favorecido: {entry.counterparty}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-3">
-                        <span className={`num font-bold text-sm ${isIncome ? "text-emerald-600" : "text-destructive"}`}>
-                          {isIncome ? `+ ${brl(entry.amount)}` : `- ${brl(entry.amount)}`}
-                        </span>
-
-                        {!entry.isReconciled ? (
-                          <Button
-                            size="sm"
-                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-8 text-xs"
-                            onClick={() => handleReconcileInternalEntry(entry)}
-                          >
-                            <Check className="size-3.5 mr-1" /> Conciliar na Conta
-                          </Button>
-                        ) : (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="h-8 text-xs text-muted-foreground"
-                            onClick={() => {
-                              const updated = entries.map((e) =>
-                                e.id === entry.id ? { ...e, isReconciled: false } : e,
-                              );
-                              saveEntries(updated);
-                              toast.success("Conciliação desfeita.");
-                            }}
-                          >
-                            Desfazer
-                          </Button>
-                        )}
-                      </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {clientAccounts.map((acc) => (
+              <div
+                key={acc.id}
+                className="rounded-xl border border-border bg-secondary/20 p-4 space-y-3 flex flex-col justify-between"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="rounded-lg bg-primary/10 p-2 text-primary">
+                      <Landmark className="size-4" />
+                    </span>
+                    <div>
+                      <h4 className="font-bold text-sm text-foreground">{acc.bankName}</h4>
+                      <p className="text-xs text-muted-foreground">
+                        Ag: {acc.agency} · CC: {acc.account}
+                      </p>
                     </div>
-                  );
-                })}
+                  </div>
+                  <Badge variant="outline" className="text-[10px] uppercase font-semibold">
+                    {acc.type}
+                  </Badge>
+                </div>
+
+                <div className="pt-2 border-t border-border/60 flex items-center justify-between text-xs">
+                  <span className="text-muted-foreground">
+                    Saldo Base: <strong className="text-foreground">{brl(acc.initialBalance || 0)}</strong>
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 px-2 text-primary"
+                      onClick={() => openEditAccount(acc)}
+                    >
+                      <Pencil className="size-3" />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 px-2 text-destructive hover:bg-destructive/10"
+                      onClick={() => handleDeleteAccount(acc.id)}
+                    >
+                      <Trash2 className="size-3" />
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            ))}
+
+            {clientAccounts.length === 0 && (
+              <div className="col-span-full py-8 text-center text-xs text-muted-foreground space-y-2">
+                <p>Nenhuma conta bancária cadastrada.</p>
+                <Button size="sm" variant="outline" onClick={() => setAccountModalOpen(true)}>
+                  <Plus className="size-3.5 mr-1" /> Cadastrar Primeira Conta
+                </Button>
               </div>
             )}
           </div>
-        )}
+        </div>
 
-        {/* ABA 2: EXTRATO OFX */}
-        {activeTab === "extrato" && (
-          <div className="panel p-12 text-center text-sm text-muted-foreground space-y-3">
-            <CheckCheck className="mx-auto size-9 text-muted-foreground/50" />
-            <p className="font-semibold text-foreground">Extrato Bancário OFX / CSV de {client.name}</p>
-            <p className="text-xs max-w-sm mx-auto">
-              Você pode importar arquivos OFX diretamente do seu Internet Banking para conferir linha a linha.
-            </p>
+        {/* LISTA DE LANÇAMENTOS PARA CONCILIAÇÃO / BAIXA */}
+        <div className="panel p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+            <div>
+              <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                <Receipt className="size-4 text-emerald-500" /> Lançamentos Prontos para Conciliar ({entries.length})
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                Clique em "Conciliar" para escolher em qual banco a transação ocorreu
+              </p>
+            </div>
+            <Badge variant="outline" className="text-xs text-amber-600 border-amber-500/30">
+              {unconciliatedEntries.length} pendentes de baixa
+            </Badge>
           </div>
-        )}
+
+          {entries.length === 0 ? (
+            <div className="py-12 text-center text-sm text-muted-foreground space-y-2">
+              <Receipt className="mx-auto size-8 text-muted-foreground/40" />
+              <p className="font-semibold text-foreground">Nenhum lançamento cadastrado.</p>
+              <Link to="/lancamentos">
+                <Button size="sm">Ir para Lançamentos</Button>
+              </Link>
+            </div>
+          ) : (
+            <div className="divide-y divide-border/60 text-sm">
+              {entries.map((entry) => {
+                const isIncome = entry.type === "receber";
+
+                return (
+                  <div
+                    key={entry.id}
+                    className="py-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-secondary/20 px-3 rounded-lg transition-colors"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <strong className="text-foreground text-xs">{entry.description}</strong>
+                        <Badge variant="secondary" className="text-[9px]">
+                          {entry.category}
+                        </Badge>
+                        {entry.isReconciled ? (
+                          <Badge className="bg-emerald-500/15 text-emerald-600 border border-emerald-500/30 text-[9px] gap-1 font-bold">
+                            <CheckCircle2 className="size-2.5" /> Conciliado em: {entry.reconciledAccount || "Conta"}
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" className="text-amber-600 border-amber-500/30 text-[9px] font-bold">
+                            Pendente de Conciliação
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        Vencimento: {dateBR(entry.due)} · Favorecido: {entry.counterparty}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <span className={`num font-bold text-sm ${isIncome ? "text-emerald-600" : "text-destructive"}`}>
+                        {isIncome ? `+ ${brl(entry.amount)}` : `- ${brl(entry.amount)}`}
+                      </span>
+
+                      {!entry.isReconciled ? (
+                        <Button
+                          size="sm"
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-8 text-xs gap-1"
+                          onClick={() => openReconcileModal(entry)}
+                        >
+                          <Check className="size-3.5" /> Conciliar na Conta
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-8 text-xs text-muted-foreground hover:text-destructive"
+                          onClick={() => handleUndoReconcile(entry.id)}
+                        >
+                          Desfazer
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
+
+      {/* MODAL DE CONCILIAÇÃO COM SELEÇÃO DO BANCO */}
+      <Dialog open={!!reconcileTarget} onOpenChange={(open) => !open && setReconcileTarget(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CheckCircle2 className="size-5 text-emerald-500" /> Confirmar Conciliação Bancária
+            </DialogTitle>
+            <DialogDescription>
+              Selecione em qual conta bancária{" "}
+              <strong>
+                {reconcileTarget?.description} ({reconcileTarget ? brl(reconcileTarget.amount) : ""})
+              </strong>{" "}
+              foi {reconcileTarget?.type === "receber" ? "recebido" : "pago"}.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 py-2 text-xs">
+            <div className="space-y-1">
+              <Label>Selecione a Conta Bancária do Cliente *</Label>
+              <Select value={selectedAccountId} onValueChange={setSelectedAccountId}>
+                <SelectTrigger className="h-9">
+                  <SelectValue placeholder="Selecione o banco..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {clientAccounts.map((acc) => (
+                    <SelectItem key={acc.id} value={acc.id}>
+                      🏛️ {acc.bankName} (Ag: {acc.agency} · CC: {acc.account})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1">
+              <Label>Data da Efetivação / Extrato</Label>
+              <Input type="date" value={settlementDate} onChange={(e) => setSettlementDate(e.target.value)} />
+            </div>
+
+            <div className="rounded-lg border border-border bg-secondary/30 p-3 text-muted-foreground leading-relaxed">
+              Ao confirmar, o lançamento será marcado como <strong>CONCILIADO</strong> e computará como liquidado no
+              extrato desta conta bancária.
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setReconcileTarget(null)}>
+              Cancelar
+            </Button>
+            <Button
+              onClick={handleConfirmReconcile}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+            >
+              Confirmar Conciliação
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* MODAL CADASTRAR / EDITAR CONTA BANCÁRIA */}
+      <Dialog open={accountModalOpen} onOpenChange={setAccountModalOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{editingAccount ? "Editar Conta Bancária" : "Nova Conta Bancária"}</DialogTitle>
+            <DialogDescription>Cadastre as contas financeiras de {client.name}.</DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 py-2 text-xs">
+            <div className="space-y-1">
+              <Label>Nome do Banco / Instituição *</Label>
+              <Input
+                placeholder="Ex: Mercado Pago, Nubank, Banco do Brasil, Sicredi..."
+                value={bName}
+                onChange={(e) => setBName(e.target.value)}
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <Label>Tipo de Conta</Label>
+                <Select value={bType} onValueChange={(v: any) => setBType(v)}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="corrente">Conta Corrente</SelectItem>
+                    <SelectItem value="carteira">Carteira Digital (Pix)</SelectItem>
+                    <SelectItem value="poupanca">Conta Poupança</SelectItem>
+                    <SelectItem value="aplicacao">Investimento / CDB</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label>Saldo Inicial (R$)</Label>
+                <Input
+                  placeholder="R$ 0,00"
+                  value={bBalance}
+                  onChange={(e) => setBBalance(maskCurrency(e.target.value))}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <Label>Agência</Label>
+                <Input placeholder="0001" value={bAgency} onChange={(e) => setBAgency(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label>Número da Conta</Label>
+                <Input placeholder="123456-7" value={bAccount} onChange={(e) => setBAccount(e.target.value)} />
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAccountModalOpen(false)}>
+              Cancelar
+            </Button>
+            <Button onClick={handleSaveAccount} className="bg-primary text-primary-foreground font-bold">
+              Salvar Conta
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AppShell>
   );
 }
