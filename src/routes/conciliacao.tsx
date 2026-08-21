@@ -42,8 +42,10 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useActiveClient } from "@/context/client-context";
 import { brl, dateBR, maskCurrency } from "@/lib/format";
+import { FileDropzone, type DroppedFile } from "@/components/FileDropzone";
 
 export const Route = createFileRoute("/conciliacao")({
   head: () => ({
@@ -140,10 +142,14 @@ export function ConciliacaoPage() {
   const [bAccount, setBAccount] = useState("");
   const [bBalance, setBBalance] = useState("");
 
+  // Filtro de abas por conta
+  const [activeAccountTab, setActiveAccountTab] = useState<string>("all");
+
   // Modal de Conciliação / Baixa em Conta Selecionada
   const [reconcileTarget, setReconcileTarget] = useState<any | null>(null);
   const [selectedAccountId, setSelectedAccountId] = useState<string>("");
   const [settlementDate, setSettlementDate] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [receiptFiles, setReceiptFiles] = useState<DroppedFile[]>([]);
 
   // 1. SALVAR / EDITAR CONTA BANCÁRIA
   const handleSaveAccount = () => {
@@ -205,17 +211,25 @@ export function ConciliacaoPage() {
   const handleDeleteAccount = (id: string) => {
     const updated = clientAccounts.filter((a) => a.id !== id);
     saveAccounts(updated);
+    if (activeAccountTab === id) setActiveAccountTab("all");
     toast.success("Conta bancária removida!");
   };
 
-  // 2. ABRIR MODAL PARA CONCILIAR NA CONTA ESCOLHIDA
-  const openReconcileModal = (entry: any) => {
-    setReconcileTarget(entry);
-    setSelectedAccountId(clientAccounts[0]?.id || "");
-    setSettlementDate(entry.due || new Date().toISOString().slice(0, 10));
+  // 2. ATRIBUIR/REATRIBUIR A CONTA DE ORIGEM DE UM LANÇAMENTO (usada pelo filtro em abas)
+  const handleAssignAccount = (entryId: string, accountId: string) => {
+    const updated = entries.map((e) => (e.id === entryId ? { ...e, accountId } : e));
+    saveEntries(updated);
   };
 
-  // 3. CONFIRMAR CONCILIAÇÃO
+  // 3. ABRIR MODAL PARA CONCILIAR NA CONTA ESCOLHIDA
+  const openReconcileModal = (entry: any) => {
+    setReconcileTarget(entry);
+    setSelectedAccountId(entry.accountId || clientAccounts[0]?.id || "");
+    setSettlementDate(entry.due || new Date().toISOString().slice(0, 10));
+    setReceiptFiles([]);
+  };
+
+  // 4. CONFIRMAR CONCILIAÇÃO
   const handleConfirmReconcile = () => {
     if (!reconcileTarget) return;
 
@@ -230,6 +244,8 @@ export function ConciliacaoPage() {
             status: e.type === "receber" ? "recebido" : "pago",
             reconciledAccount: targetAccountName,
             reconciledDate: settlementDate,
+            accountId: accountObj?.id,
+            receipts: receiptFiles.map((f) => f.name),
           }
         : e,
     );
@@ -237,16 +253,22 @@ export function ConciliacaoPage() {
     saveEntries(updated);
     toast.success(`Lançamento "${reconcileTarget.description}" concilidado na conta ${targetAccountName}!`);
     setReconcileTarget(null);
+    setReceiptFiles([]);
   };
 
-  // 4. DESFAZER CONCILIAÇÃO
+  // 5. DESFAZER CONCILIAÇÃO
   const handleUndoReconcile = (id: string) => {
     const updated = entries.map((e) => (e.id === id ? { ...e, isReconciled: false, reconciledAccount: undefined } : e));
     saveEntries(updated);
     toast.success("Conciliação desfeita!");
   };
 
-  const unconciliatedEntries = entries.filter((e) => !e.isReconciled);
+  const filteredEntries =
+    activeAccountTab === "all"
+      ? entries
+      : entries.filter((e) => (e.accountId ?? clientAccounts[0]?.id) === activeAccountTab);
+
+  const unconciliatedEntries = filteredEntries.filter((e) => !e.isReconciled);
 
   return (
     <AppShell
@@ -352,6 +374,20 @@ export function ConciliacaoPage() {
           </div>
         </div>
 
+        {/* ABAS DE FILTRO POR CONTA */}
+        <Tabs value={activeAccountTab} onValueChange={setActiveAccountTab}>
+          <TabsList className="flex-wrap h-auto bg-secondary/60 p-1 gap-1">
+            <TabsTrigger value="all" className="text-xs">
+              Todas as Contas
+            </TabsTrigger>
+            {clientAccounts.map((acc) => (
+              <TabsTrigger key={acc.id} value={acc.id} className="text-xs">
+                {acc.bankName}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+
         {/* LISTA DE LANÇAMENTOS PARA CONCILIAÇÃO / BAIXA */}
         <div className="panel p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
@@ -376,9 +412,17 @@ export function ConciliacaoPage() {
                 <Button size="sm">Ir para Lançamentos</Button>
               </Link>
             </div>
+          ) : filteredEntries.length === 0 ? (
+            <div className="py-12 text-center text-sm text-muted-foreground space-y-2">
+              <Landmark className="mx-auto size-8 text-muted-foreground/40" />
+              <p className="font-semibold text-foreground">Nenhum lançamento nesta conta ainda.</p>
+              <Button size="sm" variant="outline" onClick={() => setActiveAccountTab("all")}>
+                Ver todas as contas
+              </Button>
+            </div>
           ) : (
             <div className="divide-y divide-border/60 text-sm">
-              {entries.map((entry) => {
+              {filteredEntries.map((entry) => {
                 const isIncome = entry.type === "receber";
 
                 return (
@@ -408,6 +452,24 @@ export function ConciliacaoPage() {
                     </div>
 
                     <div className="flex items-center gap-3">
+                      {!entry.isReconciled && clientAccounts.length > 0 && (
+                        <Select
+                          value={entry.accountId || clientAccounts[0]?.id}
+                          onValueChange={(v) => handleAssignAccount(entry.id, v)}
+                        >
+                          <SelectTrigger className="h-7 w-36 text-[11px]">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {clientAccounts.map((acc) => (
+                              <SelectItem key={acc.id} value={acc.id} className="text-xs">
+                                {acc.bankName}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+
                       <span className={`num font-bold text-sm ${isIncome ? "text-emerald-600" : "text-destructive"}`}>
                         {isIncome ? `+ ${brl(entry.amount)}` : `- ${brl(entry.amount)}`}
                       </span>
@@ -439,7 +501,7 @@ export function ConciliacaoPage() {
         </div>
       </div>
 
-      {/* MODAL DE CONCILIAÇÃO COM SELEÇÃO DO BANCO */}
+      {/* MODAL DE CONCILIAÇÃO COM SELEÇÃO DO BANCO E COMPROVANTE */}
       <Dialog open={!!reconcileTarget} onOpenChange={(open) => !open && setReconcileTarget(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -475,6 +537,17 @@ export function ConciliacaoPage() {
             <div className="space-y-1">
               <Label>Data da Efetivação / Extrato</Label>
               <Input type="date" value={settlementDate} onChange={(e) => setSettlementDate(e.target.value)} />
+            </div>
+
+            <div className="space-y-1">
+              <Label>Comprovante do Pagamento/Recebimento</Label>
+              <FileDropzone
+                files={receiptFiles}
+                onFilesAdded={(newFiles) =>
+                  setReceiptFiles((prev) => [...prev, ...newFiles.map((f) => ({ name: f.name, size: f.size }))])
+                }
+                onRemove={(name) => setReceiptFiles((prev) => prev.filter((f) => f.name !== name))}
+              />
             </div>
 
             <div className="rounded-lg border border-border bg-secondary/30 p-3 text-muted-foreground leading-relaxed">
