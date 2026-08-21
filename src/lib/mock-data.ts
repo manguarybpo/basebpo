@@ -82,9 +82,9 @@ export type BankLine = {
   description: string;
   amount: number;
   account: string;
-  suggestion?: { entryId: string; label: string; confidence: number };
-  kind?: "transfer" | "rule" | "manual" | "match" | "import" | string;
-  ruleName?: string;
+  suggestion?: { entryId: string; label: string; confidence: number } | undefined;
+  kind?: "transfer" | "rule" | "manual" | "match" | "import" | string | undefined;
+  ruleName?: string | undefined;
 };
 
 export const bankLines: BankLine[] = [
