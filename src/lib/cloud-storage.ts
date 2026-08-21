@@ -3,49 +3,50 @@ import { supabase } from "@/integrations/supabase/client";
 export async function fetchCloudData<T>(storageKey: string, clientId: string, tableFallback?: string): Promise<T[]> {
   try {
     const local = localStorage.getItem(storageKey);
-    const localData = local ? JSON.parse(local) : [];
+    const localData = local !== null ? JSON.parse(local) : [];
+
+    const deletedKey = `agrobpo:deleted_ids:${clientId}`;
+    const deletedIds: string[] = JSON.parse(localStorage.getItem(deletedKey) || "[]");
 
     // Tenta carregar do Supabase Cloud se conectado
     if (tableFallback === "obligations") {
-      const { data, error } = await supabase
-        .from("obligations")
-        .select("*")
-        .eq("client_id", clientId);
+      const { data, error } = await supabase.from("obligations").select("*").eq("client_id", clientId);
 
       if (!error && data && data.length > 0) {
-        const mapped = data.map((d: any) => ({
-          id: d.id,
-          clientId: d.client_id,
-          title: d.title,
-          amount: Number(d.amount),
-          due: d.due,
-          category: d.category,
-          status: d.status,
-          competence: d.competence,
-          responsible: d.responsible,
-          visibleToClient: d.visible_to_client,
-          propertyName: (d.docs as any)?.propertyName,
-          splitExpense: (d.docs as any)?.splitExpense,
-          paidByThirdParty: (d.docs as any)?.paidByThirdParty,
-        }));
+        const mapped = data
+          .filter((d: any) => !deletedIds.includes(d.id))
+          .map((d: any) => ({
+            id: d.id,
+            clientId: d.client_id,
+            title: d.title,
+            amount: Number(d.amount),
+            due: d.due,
+            category: d.category,
+            status: d.status,
+            competence: d.competence,
+            responsible: d.responsible,
+            visibleToClient: d.visible_to_client,
+            propertyName: (d.docs as any)?.propertyName,
+            splitExpense: (d.docs as any)?.splitExpense,
+            paidByThirdParty: (d.docs as any)?.paidByThirdParty,
+          }));
+
         localStorage.setItem(storageKey, JSON.stringify(mapped));
         return mapped as T[];
       }
     }
 
-    return localData as T[];
+    return (localData as any[]).filter((item: any) => !deletedIds.includes(item.id)) as T[];
   } catch {
     const local = localStorage.getItem(storageKey);
-    return local ? JSON.parse(local) : [];
+    return local !== null ? JSON.parse(local) : [];
   }
 }
 
 export async function saveCloudData<T>(storageKey: string, clientId: string, items: T[], tableFallback?: string) {
   try {
-    // 1. Grava no cache local instantâneo
     localStorage.setItem(storageKey, JSON.stringify(items));
 
-    // 2. Grava na nuvem Supabase em background
     if (tableFallback === "obligations" && Array.isArray(items)) {
       for (const item of items as any[]) {
         if (!item.id?.startsWith("prop-ob-")) {
@@ -70,6 +71,28 @@ export async function saveCloudData<T>(storageKey: string, clientId: string, ite
       }
     }
   } catch (err) {
-    console.warn("Falha na sincronização em nuvem, mantendo cache local:", err);
+    console.warn("Falha ao salvar na nuvem:", err);
+  }
+}
+
+export async function deleteCloudItem(table: string, id: string, clientId: string) {
+  try {
+    // 1. Adiciona à lista de bloqueio permanente
+    const deletedKey = `agrobpo:deleted_ids:${clientId}`;
+    const deletedIds: string[] = JSON.parse(localStorage.getItem(deletedKey) || "[]");
+    if (!deletedIds.includes(id)) {
+      deletedIds.push(id);
+      localStorage.setItem(deletedKey, JSON.stringify(deletedIds));
+    }
+
+    // 2. Deleta no banco de dados Supabase
+    if (table && id && !id.startsWith("prop-ob-")) {
+      await supabase
+        .from(table as any)
+        .delete()
+        .eq("id", id);
+    }
+  } catch (err) {
+    console.warn("Erro ao deletar item na nuvem:", err);
   }
 }

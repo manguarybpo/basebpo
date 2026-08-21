@@ -53,7 +53,7 @@ import {
   type ClientContactPreferences,
   type NoticeHistoryItem,
 } from "@/lib/whatsapp";
-import { fetchCloudData, saveCloudData } from "@/lib/cloud-storage";
+import { fetchCloudData, saveCloudData, deleteCloudItem } from "@/lib/cloud-storage";
 
 export const Route = createFileRoute("/obrigacoes")({
   head: () => ({
@@ -61,7 +61,7 @@ export const Route = createFileRoute("/obrigacoes")({
       { title: "Obrigações Financeiras & Rateio — BPO Flow" },
       {
         name: "description",
-        content: "Gestão de obrigações, rateio de contas de casa e sincronização em nuvem.",
+        content: "Gestão de obrigações, rateio de contas de casa e exclusão permanente.",
       },
     ],
   }),
@@ -107,16 +107,21 @@ export function ObrigacoesPage() {
   const templateKey = `agrobpo:notice_template:${client.id}`;
   const propsKey = `agrobpo:properties:${client.id}`;
   const entriesKey = `agrobpo:entries:${client.id}`;
+  const deletedKey = `agrobpo:deleted_ids:${client.id}`;
 
   const [obligations, setObligations] = useState<ObligationItem[]>([]);
   const [properties, setProperties] = useState<any[]>([]);
   const [history, setHistory] = useState<NoticeHistoryItem[]>([]);
+  const [deletedIds, setDeletedIds] = useState<string[]>([]);
 
-  // CARREGA DA NUVEM / LOCALSTORAGE
   useEffect(() => {
     async function loadData() {
+      const delIds: string[] = JSON.parse(localStorage.getItem(deletedKey) || "[]");
+      setDeletedIds(delIds);
+
       const obs = await fetchCloudData<ObligationItem>(storageKey, client.id, "obligations");
-      setObligations(obs);
+      setObligations(obs.filter((o) => !delIds.includes(o.id)));
+
       try {
         const pr = localStorage.getItem(propsKey);
         setProperties(pr ? JSON.parse(pr) : []);
@@ -125,7 +130,7 @@ export function ObrigacoesPage() {
       } catch {}
     }
     loadData();
-  }, [client.id, storageKey, propsKey, historyKey]);
+  }, [client.id, storageKey, propsKey, historyKey, deletedKey]);
 
   const saveObligations = (updated: ObligationItem[]) => {
     setObligations(updated);
@@ -139,50 +144,52 @@ export function ObrigacoesPage() {
     } catch {}
   };
 
-  // UNIFICAÇÃO DAS CONTAS DE IMÓVEIS COM PRECEDÊNCIA CORRETA
+  // UNIFICAÇÃO COM FILTRO ESTREITO DE ITENS EXCLUÍDOS
   const allObligations = useMemo(() => {
-    const list: ObligationItem[] = [...obligations];
+    const list: ObligationItem[] = obligations.filter((o) => !deletedIds.includes(o.id));
 
     properties.forEach((prop) => {
       (prop.expenses || []).forEach((exp: any) => {
         const fakeId = `prop-ob-${prop.id}-${exp.id}`;
-        const alreadyExists = list.some(
-          (o) =>
-            o.id === fakeId ||
-            (o.title.includes(exp.description) && o.amount === exp.amount && o.propertyName === prop.name),
-        );
-        if (!alreadyExists) {
-          list.push({
-            id: fakeId,
-            clientId: client.id,
-            title: `${exp.description} (${prop.name})`,
-            category: exp.category || "Imóvel / Casa",
-            competence: "08/2026",
-            due: `2026-08-${String(exp.dueDay || 15).padStart(2, "0")}`,
-            amount: exp.amount,
-            status: "pendente",
-            responsible: client.name,
-            visibleToClient: true,
-            propertyName: prop.name,
-          });
+        if (!deletedIds.includes(fakeId)) {
+          const alreadyExists = list.some(
+            (o) =>
+              o.id === fakeId ||
+              (o.title.includes(exp.description) && o.amount === exp.amount && o.propertyName === prop.name),
+          );
+          if (!alreadyExists) {
+            list.push({
+              id: fakeId,
+              clientId: client.id,
+              title: `${exp.description} (${prop.name})`,
+              category: exp.category || "Imóvel / Casa",
+              competence: "08/2026",
+              due: `2026-08-${String(exp.dueDay || 15).padStart(2, "0")}`,
+              amount: exp.amount,
+              status: "pendente",
+              responsible: client.name,
+              visibleToClient: true,
+              propertyName: prop.name,
+            });
+          }
         }
       });
     });
 
-    return list.filter((o) => o.clientId === client.id);
-  }, [obligations, properties, client.id, client.name]);
+    return list.filter((o) => o.clientId === client.id && !deletedIds.includes(o.id));
+  }, [obligations, properties, client.id, client.name, deletedIds]);
 
   const [activeTab, setActiveTab] = useState<string>("todas");
   const [editingItem, setEditingItem] = useState<ObligationItem | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
 
-  // Modal de Rateio / Pagamento de Conta Compartilhada
+  // Modal de Rateio
   const [rateioTarget, setRateioTarget] = useState<ObligationItem | null>(null);
   const [isSplitEnabled, setIsSplitEnabled] = useState(true);
   const [myShareVal, setMyShareVal] = useState<string>("800");
   const [otherShareVal, setOtherShareVal] = useState<string>("1000");
   const [otherPayer, setOtherPayer] = useState<string>("Ana Paula");
-  const [otherPhone, setOtherPhone] = useState<string>("63999999999");
+  const [otherPhone, setOtherPhone] = useState<string>("");
   const [myPaidState, setMyPaidState] = useState(true);
   const [otherPaidState, setOtherPaidState] = useState(false);
 
@@ -215,7 +222,6 @@ export function ObrigacoesPage() {
     }
   };
 
-  // CONFIRMAÇÃO DO RATEIO: DEBITA APENAS A SUA PARTE NO CAIXA
   const handleSaveRateio = () => {
     if (!rateioTarget) return;
 
@@ -224,7 +230,6 @@ export function ObrigacoesPage() {
       Number(otherShareVal.replace(/\D/g, "")) / 100 || Number(otherShareVal) || rateioTarget.amount - myShareNum;
 
     const isFullyPaid = myPaidState && otherPaidState;
-    const isPartialPaid = myPaidState || otherPaidState;
 
     const updatedItemData: ObligationItem = {
       ...rateioTarget,
@@ -252,7 +257,6 @@ export function ObrigacoesPage() {
 
     saveObligations(updated);
 
-    // SE A SUA PARTE FOI PAGA: Gera o lançamento no caixa de APENAS a sua parte (ex: R$ 800)
     if (myPaidState) {
       try {
         const entriesRaw = localStorage.getItem(entriesKey);
@@ -270,7 +274,7 @@ export function ObrigacoesPage() {
             category: rateioTarget.category || "Moradia & Casa",
             costCenter: rateioTarget.propertyName || "Casa",
             due: rateioTarget.due,
-            amount: myShareNum, // DEBITA SOMENTE A SUA PARTE!
+            amount: myShareNum,
             status: "pago",
             isReconciled: false,
           };
@@ -279,37 +283,37 @@ export function ObrigacoesPage() {
       } catch {}
     }
 
-    toast.success(`Rateio salvo! Seu fluxo de caixa debitará apenas a sua parte (${brl(myShareNum)}).`);
+    toast.success(`Rateio salvo! Apenas ${brl(myShareNum)} será debitado no seu caixa.`);
     setRateioTarget(null);
   };
 
-  // DISPARA WHATSAPP COBRANDO A PARTE DA OUTRA PESSOA
-  const handleSendWhatsAppToOtherPayer = (item: ObligationItem) => {
-    const split = item.splitExpense;
-    if (!split) return;
-
-    const msg =
-      `*Olá, ${split.otherPayerName}! Tudo bem?*\n\n` +
-      `Seguem os dados para pagamento da sua parte da conta de casa:\n` +
-      `📄 *Conta:* ${item.title}\n` +
-      `💰 *Valor da sua parte:* ${brl(split.otherShare)}\n` +
-      `📅 *Vencimento:* ${dateBR(item.due)}\n\n` +
-      `_Por favor, realize o pagamento e me envie o comprovante por aqui._`;
-
-    const cleanPhone = split.otherPayerPhone?.replace(/\D/g, "");
-    const fullPhone = cleanPhone?.startsWith("55") ? cleanPhone : cleanPhone ? `55${cleanPhone}` : "";
-    const url = fullPhone
-      ? `https://wa.me/${fullPhone}?text=${encodeURIComponent(msg)}`
-      : `https://wa.me/?text=${encodeURIComponent(msg)}`;
-
-    window.open(url, "_blank");
-    toast.success(`Mensagem pronta para enviar para ${split.otherPayerName}!`);
-  };
-
+  // EXCLUSÃO DEFINITIVA EM CASCATA (OBRIGAÇÃO + IMÓVEL + NUVEM)
   const handleDelete = (id: string) => {
-    const updated = obligations.filter((o) => o.id !== id);
-    saveObligations(updated);
-    toast.success("Obrigação excluída!");
+    // 1. Atualiza lista de IDs deletados permanentemente
+    const newDelList = [...deletedIds, id];
+    setDeletedIds(newDelList);
+    localStorage.setItem(deletedKey, JSON.stringify(newDelList));
+
+    // 2. Remove do array de obrigações
+    const updatedObs = obligations.filter((o) => o.id !== id);
+    saveObligations(updatedObs);
+
+    // 3. Se for despesa de imóvel (ex: prop-ob-123-456), remove também do imóvel original
+    if (id.startsWith("prop-ob-")) {
+      try {
+        const updatedProps = properties.map((p) => ({
+          ...p,
+          expenses: (p.expenses || []).filter((e: any) => `prop-ob-${p.id}-${e.id}` !== id),
+        }));
+        setProperties(updatedProps);
+        localStorage.setItem(propsKey, JSON.stringify(updatedProps));
+      } catch {}
+    }
+
+    // 4. Deleta no banco Supabase
+    deleteCloudItem("obligations", id, client.id);
+
+    toast.success("Obrigação excluída permanentemente!");
   };
 
   const filtered = useMemo(() => {
@@ -346,7 +350,7 @@ export function ObrigacoesPage() {
       }
     >
       <div className="space-y-4">
-        {/* ABAS DE STATUS */}
+        {/* ABAS */}
         <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
           {[
             { id: "todas", label: "Todas" },
@@ -377,7 +381,7 @@ export function ObrigacoesPage() {
           ))}
         </div>
 
-        {/* LISTA DE OBRIGAÇÕES COM CARDS DE RATEIO */}
+        {/* LISTA */}
         <div className="grid gap-4 md:grid-cols-2">
           {filtered.map((item) => {
             const split = item.splitExpense;
@@ -394,7 +398,6 @@ export function ObrigacoesPage() {
                       {item.category} · comp. {item.competence} · vence <strong>{dateBR(item.due)}</strong>
                     </p>
 
-                    {/* BADGES DE IMÓVEL E RATEIO */}
                     <div className="flex flex-wrap items-center gap-1.5 mt-2">
                       {item.propertyName && (
                         <Badge variant="outline" className="text-[10px] border-primary/30 text-primary">
@@ -441,13 +444,11 @@ export function ObrigacoesPage() {
 
                 <div className="pt-2 border-t border-border flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
-                    {/* BOTÃO DE RATEIO */}
                     <Button
                       size="sm"
                       variant="outline"
                       className="h-8 text-xs gap-1 border-blue-500/30 text-blue-600 hover:bg-blue-50"
                       onClick={() => openRateioModal(item)}
-                      title="Configurar divisão/rateio desta conta com outra pessoa"
                     >
                       <Split className="size-3.5" /> Ratear Conta
                     </Button>
@@ -463,18 +464,6 @@ export function ObrigacoesPage() {
                   </div>
 
                   <div className="flex items-center gap-1.5">
-                    {/* SE A OUTRA PESSOA DO RATEIO NÃO PAGOU: BOTÃO COBRAR PARTE DELA NO WHATSAPP */}
-                    {split && split.isSplit && !split.otherSharePaid && (
-                      <Button
-                        size="sm"
-                        className="bg-purple-600 hover:bg-purple-700 text-white font-bold h-8 text-xs gap-1"
-                        onClick={() => handleSendWhatsAppToOtherPayer(item)}
-                        title={`Cobrar ${brl(split.otherShare)} de ${split.otherPayerName} no WhatsApp`}
-                      >
-                        <MessageCircle className="size-3.5" /> Cobrar {split.otherPayerName}
-                      </Button>
-                    )}
-
                     <Button
                       size="sm"
                       className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-8 text-xs"
@@ -496,7 +485,7 @@ export function ObrigacoesPage() {
         </div>
       </div>
 
-      {/* 🌟 MODAL INTELIGENTE DE RATEIO & LIQUIDAÇÃO COMPARTILHADA */}
+      {/* MODAL DE RATEIO & LIQUIDAÇÃO */}
       <Dialog open={!!rateioTarget} onOpenChange={(open) => !open && setRateioTarget(null)}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
@@ -513,7 +502,6 @@ export function ObrigacoesPage() {
           </DialogHeader>
 
           <div className="space-y-4 py-2 text-xs">
-            {/* VALORES DO RATEIO */}
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label className="font-bold text-foreground">Sua Parte (A Pagar por Você) *</Label>
@@ -538,7 +526,6 @@ export function ObrigacoesPage() {
               </div>
             </div>
 
-            {/* QUEM É A OUTRA PESSOA */}
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label>Nome de quem divide com você</Label>
@@ -551,7 +538,6 @@ export function ObrigacoesPage() {
               </div>
             </div>
 
-            {/* STATUS DE LIQUIDAÇÃO DE CADA PARTE */}
             <div className="rounded-xl border border-border bg-secondary/30 p-3.5 space-y-2.5">
               <span className="font-bold text-foreground block">Status do Pagamento de Cada Parte:</span>
 
@@ -579,12 +565,6 @@ export function ObrigacoesPage() {
                   A parte de {otherPayer} (<strong>{brl(Number(otherShareVal) || 0)}</strong>) já está PAGA
                 </span>
               </label>
-            </div>
-
-            <div className="rounded-lg border border-border bg-primary/5 p-3 text-muted-foreground leading-relaxed">
-              💡 <strong>Proteção do seu Caixa:</strong> O seu fluxo de caixa debitará{" "}
-              <strong>apenas {brl(Number(myShareVal) || 0)}</strong>, e a fatura no imóvel constará como dividida e
-              controlada.
             </div>
           </div>
 
