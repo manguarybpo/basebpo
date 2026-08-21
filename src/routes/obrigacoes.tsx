@@ -9,6 +9,7 @@ import {
   Eye,
   FileCheck2,
   FilePlus,
+  MessageCircle,
   Paperclip,
   Pencil,
   Plus,
@@ -19,7 +20,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
-import { AvisarCliente } from "@/components/AvisarCliente";
 import { useActiveClient } from "@/context/client-context";
 import { brl, dateBR } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
@@ -42,7 +42,7 @@ export const Route = createFileRoute("/obrigacoes")({
       { title: "Obrigações Financeiras — BPO Flow" },
       {
         name: "description",
-        content: "Gestão, aprovação, edição e exclusão de obrigações financeiras.",
+        content: "Gestão, aprovação, edição, exclusão e envio por WhatsApp de obrigações.",
       },
     ],
   }),
@@ -67,7 +67,7 @@ export type ObligationItem = {
 
 export function ObrigacoesPage() {
   const { client } = useActiveClient();
-  const storageKey = `agrobpo:obligations:${client.id}`;
+  const storageKey = `agrobpo:obligations_v2:${client.id}`;
 
   const [obligations, setObligations] = useState<ObligationItem[]>(() => {
     if (typeof window === "undefined") return [];
@@ -82,7 +82,7 @@ export function ObrigacoesPage() {
   useEffect(() => {
     try {
       const saved = localStorage.getItem(storageKey);
-      setObligations(saved ? JSON.parse(saved) : []);
+      if (saved) setObligations(JSON.parse(saved));
     } catch {}
   }, [client.id, storageKey]);
 
@@ -137,14 +137,30 @@ export function ObrigacoesPage() {
   const handleDelete = (id: string) => {
     const updated = obligations.filter((o) => o.id !== id);
     saveObligations(updated);
-    toast.success("Obrigação excluída do sistema!");
+    toast.success("Obrigação excluída!");
   };
 
   const handleTogglePaid = (item: ObligationItem) => {
-    const nextStatus: ObligationItem["status"] = item.status === "pago" ? "pendente" : "pago";
+    const nextStatus = item.status === "pago" ? "pendente" : "pago";
     const updated = obligations.map((o) => (o.id === item.id ? { ...o, status: nextStatus } : o));
     saveObligations(updated);
     toast.success(nextStatus === "pago" ? "Marcada como paga!" : "Reaberta como pendente!");
+  };
+
+  // ENVIO FORMATADO DIRETO NO WHATSAPP
+  const handleSendWhatsApp = (item: ObligationItem) => {
+    const phone = "63999999999"; // Substitui pelo telefone do cliente se cadastrado
+    const message =
+      `*Olá, ${client.name}! Lembrete do BPO Flow:*\n\n` +
+      `📄 *Compromisso:* ${item.title}\n` +
+      `💰 *Valor:* ${brl(item.amount)}\n` +
+      `📅 *Vencimento:* ${dateBR(item.due)}\n` +
+      `📌 *Status:* ${item.status.toUpperCase()}\n\n` +
+      `_Por favor, realize o pagamento até a data de vencimento e envie o comprovante._`;
+
+    const url = `https://wa.me/?text=${encodeURIComponent(message)}`;
+    window.open(url, "_blank");
+    toast.success("Mensagem do WhatsApp gerada com sucesso!");
   };
 
   const filtered = useMemo(() => {
@@ -160,7 +176,7 @@ export function ObrigacoesPage() {
   return (
     <AppShell
       title="Obrigações Financeiras"
-      subtitle="Prepare, aprove, edite e compartilhe obrigações com o cliente"
+      subtitle="Prepare, aprove, edite, exclua e envie cobranças no WhatsApp"
       actions={
         <div className="flex items-center gap-2">
           <Badge variant="outline" className="text-xs border-primary/40 text-primary py-1 px-3">
@@ -262,7 +278,7 @@ export function ObrigacoesPage() {
                 </div>
               ) : null}
 
-              <div className="pt-2 border-t border-border/70 flex items-center justify-between gap-2">
+              <div className="pt-2 border-t border-border/70 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <Button
                     size="sm"
@@ -272,17 +288,6 @@ export function ObrigacoesPage() {
                   >
                     <Pencil className="size-3.5" /> Editar
                   </Button>
-                  <AvisarCliente
-                    clientId={item.clientId}
-                    item={{
-                      clientName: client.name,
-                      title: item.title,
-                      amount: item.amount,
-                      due: item.due,
-                      docName: item.docName,
-                    }}
-                    label="Avisar"
-                  />
                   <Button
                     size="sm"
                     variant="ghost"
@@ -293,21 +298,33 @@ export function ObrigacoesPage() {
                   </Button>
                 </div>
 
-                <Button
-                  size="sm"
-                  variant={item.status === "pago" ? "secondary" : "default"}
-                  className="h-8 text-xs"
-                  onClick={() => handleTogglePaid(item)}
-                >
-                  {item.status === "pago" ? "Reabrir" : "Marcar Pago"}
-                </Button>
+                <div className="flex items-center gap-1.5">
+                  {/* BOTÃO WHATSAPP */}
+                  <Button
+                    size="sm"
+                    className="h-8 text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+                    onClick={() => handleSendWhatsApp(item)}
+                    title="Enviar dados de pagamento no WhatsApp do cliente"
+                  >
+                    <MessageCircle className="size-3.5" /> WhatsApp
+                  </Button>
+
+                  <Button
+                    size="sm"
+                    variant={item.status === "pago" ? "secondary" : "default"}
+                    className="h-8 text-xs"
+                    onClick={() => handleTogglePaid(item)}
+                  >
+                    {item.status === "pago" ? "Reabrir" : "Marcar Pago"}
+                  </Button>
+                </div>
               </div>
             </div>
           ))}
 
           {filtered.length === 0 && (
             <div className="col-span-2 panel p-12 text-center text-xs text-muted-foreground">
-              Nenhuma obrigação registrada nesta aba.
+              Nenhuma obrigação registrada.
             </div>
           )}
         </div>
