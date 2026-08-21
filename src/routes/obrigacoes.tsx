@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   AlertTriangle,
   Building2,
@@ -25,7 +25,6 @@ import {
   Trash2,
   UploadCloud,
   UserCheck,
-  UserX,
   Users,
   Wallet,
 } from "lucide-react";
@@ -62,7 +61,7 @@ export const Route = createFileRoute("/obrigacoes")({
       { title: "Obrigações Financeiras — BPO Flow" },
       {
         name: "description",
-        content: "Gestão, liquidação normal, rateio e pagamentos por terceiros.",
+        content: "Gestão de obrigações, contas de imóveis e rateio compartilhado.",
       },
     ],
   }),
@@ -120,9 +119,11 @@ export function ObrigacoesPage() {
       const delIds: string[] = JSON.parse(localStorage.getItem(deletedKey) || "[]");
       setDeletedIds(delIds);
 
+      // Carrega obrigações
       const obs = await fetchCloudData<ObligationItem>(storageKey, client.id, "obligations");
       setObligations(obs.filter((o) => !delIds.includes(o.id)));
 
+      // Carrega imóveis cadastrados
       try {
         const pr = localStorage.getItem(propsKey);
         setProperties(pr ? JSON.parse(pr) : []);
@@ -145,27 +146,27 @@ export function ObrigacoesPage() {
     } catch {}
   };
 
-  // UNIFICAÇÃO E DEDUPLICAÇÃO INTELIGENTE DE CONTAS
+  // 🌟 PUXADA AUTOMÁTICA E CONFIÁVEL DAS CONTAS DOS IMÓVEIS
   const allObligations = useMemo(() => {
-    const list: ObligationItem[] = obligations.filter((o) => !deletedIds.includes(o.id));
+    const list: ObligationItem[] = [...obligations.filter((o) => !deletedIds.includes(o.id))];
 
     properties.forEach((prop) => {
       (prop.expenses || []).forEach((exp: any) => {
         const fakeId = `prop-ob-${prop.id}-${exp.id}`;
-        if (!deletedIds.includes(fakeId)) {
-          // Deduplica por valor e data aproximada
-          const alreadyExists = list.some(
-            (o) => o.id === fakeId || (Math.abs(o.amount - exp.amount) < 0.05 && o.due.slice(0, 7) === "2026-08"),
-          );
 
-          if (!alreadyExists) {
+        if (!deletedIds.includes(fakeId)) {
+          // Se ainda não foi customizada/salva na lista de obrigações, adiciona
+          const existsInList = list.some((o) => o.id === fakeId);
+
+          if (!existsInList) {
+            const dueDayStr = String(exp.dueDay || 15).padStart(2, "0");
             list.push({
               id: fakeId,
               clientId: client.id,
               title: `${exp.description} (${prop.name})`,
-              category: exp.category || "Imóvel / Casa",
+              category: exp.category || "Imóvel / Moradia",
               competence: "08/2026",
-              due: `2026-08-${String(exp.dueDay || 15).padStart(2, "0")}`,
+              due: `2026-08-${dueDayStr}`,
               amount: exp.amount,
               status: "pendente",
               responsible: client.name,
@@ -184,18 +185,18 @@ export function ObrigacoesPage() {
   const [editingItem, setEditingItem] = useState<ObligationItem | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
 
-  // 🌟 MODAL PRINCIPAL DE LIQUIDAÇÃO DE PAGAMENTO
+  // Modal de Liquidação / Pagamento
   const [payTarget, setPayTarget] = useState<ObligationItem | null>(null);
   const [payMode, setPayMode] = useState<"total" | "rateio" | "terceiro">("total");
 
-  // Campos para o modo Rateio
+  // Estados do modo Rateio
   const [myShareVal, setMyShareVal] = useState<string>("800");
   const [otherShareVal, setOtherShareVal] = useState<string>("1000");
   const [otherPayerName, setOtherPayerName] = useState<string>("Ana Paula");
   const [mySharePaid, setMySharePaid] = useState<boolean>(true);
   const [otherSharePaid, setOtherSharePaid] = useState<boolean>(false);
 
-  // Campos para o modo Terceiro
+  // Estados do modo Terceiro
   const [thirdPayerName, setThirdPayerName] = useState<string>("Inquilino");
 
   // Form states de criação / edição
@@ -203,6 +204,9 @@ export function ObrigacoesPage() {
   const [formCategory, setFormCategory] = useState("Moradia & Casa");
   const [formAmount, setFormAmount] = useState("");
   const [formDue, setFormDue] = useState("");
+  const [formCompetence, setFormCompetence] = useState("08/2026");
+  const [formStatus, setFormStatus] = useState<ObligationItem["status"]>("pendente");
+  const [selectedPropId, setSelectedPropId] = useState("");
 
   const openPayModal = (item: ObligationItem) => {
     setPayTarget(item);
@@ -228,14 +232,13 @@ export function ObrigacoesPage() {
     }
   };
 
-  // CONFIRMAÇÃO DO PAGAMENTO
   const handleConfirmLiquidation = () => {
     if (!payTarget) return;
 
     let updatedItem: ObligationItem;
 
     if (payMode === "total") {
-      // 1. PAGAMENTO TOTAL NORMAL (Saldo do Cliente)
+      // 1. PAGAMENTO TOTAL COM SALDO DO CLIENTE
       updatedItem = {
         ...payTarget,
         status: "pago",
@@ -243,7 +246,6 @@ export function ObrigacoesPage() {
         paidByThirdParty: undefined,
       };
 
-      // Registra o lançamento de saída total no caixa
       try {
         const entriesRaw = localStorage.getItem(entriesKey);
         const curEntries = entriesRaw ? JSON.parse(entriesRaw) : [];
@@ -308,7 +310,7 @@ export function ObrigacoesPage() {
               category: payTarget.category || "Moradia & Casa",
               costCenter: payTarget.propertyName || "Geral",
               due: payTarget.due,
-              amount: myVal, // Debita apenas a sua parte
+              amount: myVal,
               status: "pago",
               isReconciled: false,
             };
@@ -319,7 +321,7 @@ export function ObrigacoesPage() {
 
       toast.success(`Rateio salvo! Apenas sua parte (${brl(myVal)}) foi debitada do caixa.`);
     } else {
-      // 3. PAGO 100% POR TERCEIRO (Sem saída de caixa)
+      // 3. PAGO 100% POR TERCEIRO
       updatedItem = {
         ...payTarget,
         status: "pago",
@@ -378,10 +380,65 @@ export function ObrigacoesPage() {
     toast.success("Obrigação excluída permanentemente!");
   };
 
-  // WhatsApp
   const handleOpenWhatsApp = (item: ObligationItem) => {
     const text = `*Olá! Segue o lembrete de pagamento:*\n📄 *Conta:* ${item.title}\n💰 *Valor:* ${brl(item.amount)}\n📅 *Vencimento:* ${dateBR(item.due)}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+  };
+
+  const openEditModal = (item: ObligationItem) => {
+    setEditingItem(item);
+    setFormTitle(item.title);
+    setFormCategory(item.category);
+    setFormAmount(String(item.amount));
+    setFormDue(item.due);
+    setFormCompetence(item.competence);
+    setFormStatus(item.status);
+    const propMatch = properties.find((p) => p.name === item.propertyName);
+    setSelectedPropId(propMatch?.id || "");
+  };
+
+  const handleSaveEdit = () => {
+    if (!editingItem) return;
+    const finalAmount = Number(formAmount.replace(/\D/g, "")) / 100 || Number(formAmount) || editingItem.amount;
+    const propObj = properties.find((p) => p.id === selectedPropId);
+
+    const exists = obligations.some((o) => o.id === editingItem.id);
+    let updated: ObligationItem[];
+
+    if (exists) {
+      updated = obligations.map((o) =>
+        o.id === editingItem.id
+          ? {
+              ...o,
+              title: formTitle.trim(),
+              category: formCategory,
+              amount: finalAmount,
+              due: formDue,
+              competence: formCompetence,
+              status: formStatus,
+              propertyName: propObj?.name || o.propertyName,
+            }
+          : o,
+      );
+    } else {
+      updated = [
+        {
+          ...editingItem,
+          title: formTitle.trim(),
+          category: formCategory,
+          amount: finalAmount,
+          due: formDue,
+          competence: formCompetence,
+          status: formStatus,
+          propertyName: propObj?.name || editingItem.propertyName,
+        },
+        ...obligations,
+      ];
+    }
+
+    saveObligations(updated);
+    toast.success("Obrigação atualizada com sucesso!");
+    setEditingItem(null);
   };
 
   const filtered = useMemo(() => {
@@ -397,7 +454,7 @@ export function ObrigacoesPage() {
   return (
     <AppShell
       title="Obrigações Financeiras"
-      subtitle={`Gestão de contas a pagar, rateio e liquidação · Cliente: ${client.name}`}
+      subtitle={`Gestão de contas a pagar, imóveis e liquidação · Cliente: ${client.name}`}
       actions={
         <div className="flex items-center gap-2">
           <Badge variant="outline" className="text-xs border-primary/40 text-primary py-1 px-3">
@@ -519,6 +576,14 @@ export function ObrigacoesPage() {
                   <div className="flex items-center gap-1.5">
                     <Button
                       size="sm"
+                      variant="outline"
+                      className="h-8 text-xs gap-1"
+                      onClick={() => openEditModal(item)}
+                    >
+                      <Pencil className="size-3" /> Editar
+                    </Button>
+                    <Button
+                      size="sm"
                       variant="ghost"
                       className="h-8 px-2 text-destructive hover:bg-destructive/10"
                       onClick={() => handleDelete(item.id)}
@@ -558,13 +623,13 @@ export function ObrigacoesPage() {
 
           {filtered.length === 0 && (
             <div className="col-span-2 panel p-12 text-center text-xs text-muted-foreground">
-              Nenhuma obrigação nesta aba para {client.name}.
+              Nenhuma obrigação registrada para {client.name}.
             </div>
           )}
         </div>
       </div>
 
-      {/* 🌟 MODAL CLARO E ORGANIZADO DE LIQUIDAÇÃO DE PAGAMENTO */}
+      {/* MODAL DE LIQUIDAÇÃO DE PAGAMENTO */}
       <Dialog open={!!payTarget} onOpenChange={(open) => !open && setPayTarget(null)}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
@@ -581,7 +646,6 @@ export function ObrigacoesPage() {
           </DialogHeader>
 
           <div className="space-y-4 py-2 text-xs">
-            {/* 3 OPÇÕES PRINCIPAIS DE PAGAMENTO */}
             <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
@@ -619,11 +683,10 @@ export function ObrigacoesPage() {
                 }`}
               >
                 <Users className="size-5 text-purple-600" />
-                <span>3. Outra Pessoa Pagou Tudo</span>
+                <span>3. Outra Pessoa Pagou</span>
               </button>
             </div>
 
-            {/* DETALHES DE CADA MODO */}
             {payMode === "total" && (
               <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-2 text-muted-foreground leading-relaxed">
                 <p className="font-semibold text-foreground">💳 Pagamento Integral com Saldo Próprio:</p>
@@ -637,7 +700,6 @@ export function ObrigacoesPage() {
             {payMode === "rateio" && (
               <div className="rounded-xl border border-blue-500/30 bg-blue-500/5 p-4 space-y-3">
                 <p className="font-semibold text-foreground">👥 Divisão / Rateio da Conta:</p>
-
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <Label className="font-bold">Sua Parte (A Pagar por Você)</Label>
@@ -732,6 +794,57 @@ export function ObrigacoesPage() {
                   ? "Salvar Rateio & Atualizar Caixa"
                   : "Confirmar Quitação por Terceiro"}
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* MODAL DE EDIÇÃO */}
+      <Dialog open={!!editingItem} onOpenChange={(open) => !open && setEditingItem(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Editar Obrigação Financeira</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2 text-xs">
+            <div className="space-y-1">
+              <Label>Título</Label>
+              <Input value={formTitle} onChange={(e) => setFormTitle(e.target.value)} />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <Label>Valor (R$)</Label>
+                <Input value={formAmount} onChange={(e) => setFormAmount(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label>Vencimento</Label>
+                <Input type="date" value={formDue} onChange={(e) => setFormDue(e.target.value)} />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <Label>Competência</Label>
+                <Input value={formCompetence} onChange={(e) => setFormCompetence(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label>Status</Label>
+                <Select value={formStatus} onValueChange={(v: any) => setFormStatus(v)}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="pendente">Pendente</SelectItem>
+                    <SelectItem value="aprovado">Aprovado</SelectItem>
+                    <SelectItem value="atrasado">Atrasado</SelectItem>
+                    <SelectItem value="pago">Pago</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditingItem(null)}>
+              Cancelar
+            </Button>
+            <Button onClick={handleSaveEdit}>Salvar Alterações</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
