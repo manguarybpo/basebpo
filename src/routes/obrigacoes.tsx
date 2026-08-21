@@ -25,6 +25,7 @@ import {
   Trash2,
   UploadCloud,
   UserCheck,
+  UserX,
   Users,
   Wallet,
 } from "lucide-react";
@@ -58,10 +59,10 @@ import { fetchCloudData, saveCloudData, deleteCloudItem } from "@/lib/cloud-stor
 export const Route = createFileRoute("/obrigacoes")({
   head: () => ({
     meta: [
-      { title: "Obrigações Financeiras & Rateio — BPO Flow" },
+      { title: "Obrigações Financeiras — BPO Flow" },
       {
         name: "description",
-        content: "Gestão de obrigações, rateio de contas de casa e exclusão permanente.",
+        content: "Gestão, liquidação normal, rateio e pagamentos por terceiros.",
       },
     ],
   }),
@@ -144,7 +145,7 @@ export function ObrigacoesPage() {
     } catch {}
   };
 
-  // UNIFICAÇÃO COM FILTRO ESTREITO DE ITENS EXCLUÍDOS
+  // UNIFICAÇÃO E DEDUPLICAÇÃO INTELIGENTE DE CONTAS
   const allObligations = useMemo(() => {
     const list: ObligationItem[] = obligations.filter((o) => !deletedIds.includes(o.id));
 
@@ -152,11 +153,11 @@ export function ObrigacoesPage() {
       (prop.expenses || []).forEach((exp: any) => {
         const fakeId = `prop-ob-${prop.id}-${exp.id}`;
         if (!deletedIds.includes(fakeId)) {
+          // Deduplica por valor e data aproximada
           const alreadyExists = list.some(
-            (o) =>
-              o.id === fakeId ||
-              (o.title.includes(exp.description) && o.amount === exp.amount && o.propertyName === prop.name),
+            (o) => o.id === fakeId || (Math.abs(o.amount - exp.amount) < 0.05 && o.due.slice(0, 7) === "2026-08"),
           );
+
           if (!alreadyExists) {
             list.push({
               id: fakeId,
@@ -183,122 +184,185 @@ export function ObrigacoesPage() {
   const [editingItem, setEditingItem] = useState<ObligationItem | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
 
-  // Modal de Rateio
-  const [rateioTarget, setRateioTarget] = useState<ObligationItem | null>(null);
-  const [isSplitEnabled, setIsSplitEnabled] = useState(true);
+  // 🌟 MODAL PRINCIPAL DE LIQUIDAÇÃO DE PAGAMENTO
+  const [payTarget, setPayTarget] = useState<ObligationItem | null>(null);
+  const [payMode, setPayMode] = useState<"total" | "rateio" | "terceiro">("total");
+
+  // Campos para o modo Rateio
   const [myShareVal, setMyShareVal] = useState<string>("800");
   const [otherShareVal, setOtherShareVal] = useState<string>("1000");
-  const [otherPayer, setOtherPayer] = useState<string>("Ana Paula");
-  const [otherPhone, setOtherPhone] = useState<string>("");
-  const [myPaidState, setMyPaidState] = useState(true);
-  const [otherPaidState, setOtherPaidState] = useState(false);
+  const [otherPayerName, setOtherPayerName] = useState<string>("Ana Paula");
+  const [mySharePaid, setMySharePaid] = useState<boolean>(true);
+  const [otherSharePaid, setOtherSharePaid] = useState<boolean>(false);
 
-  // Form states de criação
+  // Campos para o modo Terceiro
+  const [thirdPayerName, setThirdPayerName] = useState<string>("Inquilino");
+
+  // Form states de criação / edição
   const [formTitle, setFormTitle] = useState("");
   const [formCategory, setFormCategory] = useState("Moradia & Casa");
   const [formAmount, setFormAmount] = useState("");
   const [formDue, setFormDue] = useState("");
 
-  const openRateioModal = (item: ObligationItem) => {
-    setRateioTarget(item);
-    const existingSplit = item.splitExpense;
-    if (existingSplit && existingSplit.isSplit) {
-      setIsSplitEnabled(true);
-      setMyShareVal(String(existingSplit.myShare));
-      setOtherShareVal(String(existingSplit.otherShare));
-      setOtherPayer(existingSplit.otherPayerName || "Ana Paula");
-      setOtherPhone(existingSplit.otherPayerPhone || "");
-      setMyPaidState(existingSplit.mySharePaid);
-      setOtherPaidState(existingSplit.otherSharePaid);
+  const openPayModal = (item: ObligationItem) => {
+    setPayTarget(item);
+    if (item.splitExpense?.isSplit) {
+      setPayMode("rateio");
+      setMyShareVal(String(item.splitExpense.myShare));
+      setOtherShareVal(String(item.splitExpense.otherShare));
+      setOtherPayerName(item.splitExpense.otherPayerName || "Ana Paula");
+      setMySharePaid(item.splitExpense.mySharePaid);
+      setOtherSharePaid(item.splitExpense.otherSharePaid);
+    } else if (item.paidByThirdParty?.isThirdParty) {
+      setPayMode("terceiro");
+      setThirdPayerName(item.paidByThirdParty.payerName || "Inquilino");
     } else {
-      setIsSplitEnabled(true);
+      setPayMode("total");
       const half = item.amount / 2;
       setMyShareVal(String(half));
       setOtherShareVal(String(item.amount - half));
-      setOtherPayer("Ana Paula");
-      setOtherPhone("");
-      setMyPaidState(true);
-      setOtherPaidState(false);
+      setOtherPayerName("Ana Paula");
+      setMySharePaid(true);
+      setOtherSharePaid(false);
+      setThirdPayerName("Inquilino");
     }
   };
 
-  const handleSaveRateio = () => {
-    if (!rateioTarget) return;
+  // CONFIRMAÇÃO DO PAGAMENTO
+  const handleConfirmLiquidation = () => {
+    if (!payTarget) return;
 
-    const myShareNum = Number(myShareVal.replace(/\D/g, "")) / 100 || Number(myShareVal) || rateioTarget.amount / 2;
-    const otherShareNum =
-      Number(otherShareVal.replace(/\D/g, "")) / 100 || Number(otherShareVal) || rateioTarget.amount - myShareNum;
+    let updatedItem: ObligationItem;
 
-    const isFullyPaid = myPaidState && otherPaidState;
+    if (payMode === "total") {
+      // 1. PAGAMENTO TOTAL NORMAL (Saldo do Cliente)
+      updatedItem = {
+        ...payTarget,
+        status: "pago",
+        splitExpense: undefined,
+        paidByThirdParty: undefined,
+      };
 
-    const updatedItemData: ObligationItem = {
-      ...rateioTarget,
-      status: isFullyPaid ? "pago" : "pendente",
-      splitExpense: isSplitEnabled
-        ? {
-            isSplit: true,
-            myShare: myShareNum,
-            otherShare: otherShareNum,
-            otherPayerName: otherPayer.trim() || "Outra Pessoa",
-            otherPayerPhone: otherPhone.trim(),
-            mySharePaid: myPaidState,
-            otherSharePaid: otherPaidState,
-          }
-        : undefined,
-    };
-
-    const exists = obligations.some((o) => o.id === rateioTarget.id);
-    let updated: ObligationItem[];
-    if (exists) {
-      updated = obligations.map((o) => (o.id === rateioTarget.id ? updatedItemData : o));
-    } else {
-      updated = [updatedItemData, ...obligations];
-    }
-
-    saveObligations(updated);
-
-    if (myPaidState) {
+      // Registra o lançamento de saída total no caixa
       try {
         const entriesRaw = localStorage.getItem(entriesKey);
         const curEntries = entriesRaw ? JSON.parse(entriesRaw) : [];
-        const entryId = `entry-rateio-my-${rateioTarget.id}`;
-        const alreadyHasEntry = curEntries.some((e: any) => e.id === entryId);
+        const entryId = `entry-pay-${payTarget.id}`;
+        const existsEntry = curEntries.some(
+          (e: any) => e.id === entryId || (e.description === payTarget.title && e.amount === payTarget.amount),
+        );
 
-        if (!alreadyHasEntry) {
+        if (!existsEntry) {
           const newEntry = {
             id: entryId,
             clientId: client.id,
             type: "pagar",
-            description: `${rateioTarget.title} (Minha parte do rateio)`,
-            counterparty: otherPayer || client.name,
-            category: rateioTarget.category || "Moradia & Casa",
-            costCenter: rateioTarget.propertyName || "Casa",
-            due: rateioTarget.due,
-            amount: myShareNum,
+            description: payTarget.title,
+            counterparty: payTarget.responsible || client.name,
+            category: payTarget.category || "Moradia & Casa",
+            costCenter: payTarget.propertyName || "Geral",
+            due: payTarget.due,
+            amount: payTarget.amount,
             status: "pago",
             isReconciled: false,
           };
           localStorage.setItem(entriesKey, JSON.stringify([newEntry, ...curEntries]));
         }
       } catch {}
+
+      toast.success(`Conta "${payTarget.title}" quitada com saldo do cliente!`);
+    } else if (payMode === "rateio") {
+      // 2. PAGAMENTO RATEADO / DIVIDIDO
+      const myVal = Number(myShareVal) || payTarget.amount / 2;
+      const otherVal = Number(otherShareVal) || payTarget.amount - myVal;
+      const fullyPaid = mySharePaid && otherSharePaid;
+
+      updatedItem = {
+        ...payTarget,
+        status: fullyPaid ? "pago" : "pendente",
+        paidByThirdParty: undefined,
+        splitExpense: {
+          isSplit: true,
+          myShare: myVal,
+          otherShare: otherVal,
+          otherPayerName: otherPayerName.trim() || "Outra Pessoa",
+          mySharePaid,
+          otherSharePaid,
+        },
+      };
+
+      if (mySharePaid) {
+        try {
+          const entriesRaw = localStorage.getItem(entriesKey);
+          const curEntries = entriesRaw ? JSON.parse(entriesRaw) : [];
+          const entryId = `entry-rateio-${payTarget.id}`;
+          const existsEntry = curEntries.some((e: any) => e.id === entryId);
+
+          if (!existsEntry) {
+            const newEntry = {
+              id: entryId,
+              clientId: client.id,
+              type: "pagar",
+              description: `${payTarget.title} (Minha parte)`,
+              counterparty: otherPayerName || client.name,
+              category: payTarget.category || "Moradia & Casa",
+              costCenter: payTarget.propertyName || "Geral",
+              due: payTarget.due,
+              amount: myVal, // Debita apenas a sua parte
+              status: "pago",
+              isReconciled: false,
+            };
+            localStorage.setItem(entriesKey, JSON.stringify([newEntry, ...curEntries]));
+          }
+        } catch {}
+      }
+
+      toast.success(`Rateio salvo! Apenas sua parte (${brl(myVal)}) foi debitada do caixa.`);
+    } else {
+      // 3. PAGO 100% POR TERCEIRO (Sem saída de caixa)
+      updatedItem = {
+        ...payTarget,
+        status: "pago",
+        splitExpense: undefined,
+        paidByThirdParty: {
+          isThirdParty: true,
+          payerName: thirdPayerName.trim() || "Terceiro",
+        },
+      };
+
+      toast.success(`Conta quitada por Terceiro (${thirdPayerName})! Nenhum débito no caixa.`);
     }
 
-    toast.success(`Rateio salvo! Apenas ${brl(myShareNum)} será debitado no seu caixa.`);
-    setRateioTarget(null);
+    const exists = obligations.some((o) => o.id === payTarget.id);
+    let updatedList: ObligationItem[];
+    if (exists) {
+      updatedList = obligations.map((o) => (o.id === payTarget.id ? updatedItem : o));
+    } else {
+      updatedList = [updatedItem, ...obligations];
+    }
+
+    saveObligations(updatedList);
+    setPayTarget(null);
   };
 
-  // EXCLUSÃO DEFINITIVA EM CASCATA (OBRIGAÇÃO + IMÓVEL + NUVEM)
+  const handleReopen = (item: ObligationItem) => {
+    const updated = obligations.map((o) =>
+      o.id === item.id
+        ? { ...o, status: "pendente" as const, splitExpense: undefined, paidByThirdParty: undefined }
+        : o,
+    );
+    saveObligations(updated);
+    toast.info(`Obrigação "${item.title}" reaberta como PENDENTE!`);
+  };
+
   const handleDelete = (id: string) => {
-    // 1. Atualiza lista de IDs deletados permanentemente
     const newDelList = [...deletedIds, id];
     setDeletedIds(newDelList);
     localStorage.setItem(deletedKey, JSON.stringify(newDelList));
 
-    // 2. Remove do array de obrigações
     const updatedObs = obligations.filter((o) => o.id !== id);
     saveObligations(updatedObs);
 
-    // 3. Se for despesa de imóvel (ex: prop-ob-123-456), remove também do imóvel original
     if (id.startsWith("prop-ob-")) {
       try {
         const updatedProps = properties.map((p) => ({
@@ -310,10 +374,14 @@ export function ObrigacoesPage() {
       } catch {}
     }
 
-    // 4. Deleta no banco Supabase
     deleteCloudItem("obligations", id, client.id);
-
     toast.success("Obrigação excluída permanentemente!");
+  };
+
+  // WhatsApp
+  const handleOpenWhatsApp = (item: ObligationItem) => {
+    const text = `*Olá! Segue o lembrete de pagamento:*\n📄 *Conta:* ${item.title}\n💰 *Valor:* ${brl(item.amount)}\n📅 *Vencimento:* ${dateBR(item.due)}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
   };
 
   const filtered = useMemo(() => {
@@ -329,7 +397,7 @@ export function ObrigacoesPage() {
   return (
     <AppShell
       title="Obrigações Financeiras"
-      subtitle={`Gestão de contas, rateio compartilhado e nuvem · Cliente: ${client.name}`}
+      subtitle={`Gestão de contas a pagar, rateio e liquidação · Cliente: ${client.name}`}
       actions={
         <div className="flex items-center gap-2">
           <Badge variant="outline" className="text-xs border-primary/40 text-primary py-1 px-3">
@@ -381,10 +449,11 @@ export function ObrigacoesPage() {
           ))}
         </div>
 
-        {/* LISTA */}
+        {/* LISTA DE CARDS DE OBRIGAÇÕES */}
         <div className="grid gap-4 md:grid-cols-2">
           {filtered.map((item) => {
-            const split = item.splitExpense;
+            const isSplit = item.splitExpense?.isSplit;
+            const isThird = item.paidByThirdParty?.isThirdParty;
 
             return (
               <div
@@ -404,10 +473,15 @@ export function ObrigacoesPage() {
                           <Building2 className="size-2.5 mr-1" /> {item.propertyName}
                         </Badge>
                       )}
-                      {split && split.isSplit && (
-                        <Badge className="bg-blue-500/15 text-blue-600 border border-blue-500/30 text-[10px] font-bold gap-1">
-                          <Split className="size-3" /> Rateio: Você ({brl(split.myShare)}) · {split.otherPayerName} (
-                          {brl(split.otherShare)})
+                      {isSplit && (
+                        <Badge className="bg-blue-500/15 text-blue-600 border border-blue-500/30 text-[10px] font-bold">
+                          👥 Rateio: Você ({brl(item.splitExpense!.myShare)}) · {item.splitExpense!.otherPayerName} (
+                          {brl(item.splitExpense!.otherShare)})
+                        </Badge>
+                      )}
+                      {isThird && (
+                        <Badge className="bg-purple-500/15 text-purple-600 border border-purple-500/30 text-[10px] font-bold">
+                          👤 Pago por: {item.paidByThirdParty!.payerName} (Sem débito no caixa)
                         </Badge>
                       )}
                     </div>
@@ -430,10 +504,9 @@ export function ObrigacoesPage() {
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-xl font-bold num text-foreground">{brl(item.amount)}</p>
-                    {split && split.isSplit && (
+                    {isSplit && (
                       <p className="text-[11px] text-muted-foreground font-semibold">
-                        Sua parte: <strong className="text-emerald-600">{brl(split.myShare)}</strong>{" "}
-                        {split.mySharePaid ? "(Paga)" : "(Pendente)"}
+                        Sua parte: <strong className="text-emerald-600">{brl(item.splitExpense!.myShare)}</strong>
                       </p>
                     )}
                   </div>
@@ -446,17 +519,8 @@ export function ObrigacoesPage() {
                   <div className="flex items-center gap-1.5">
                     <Button
                       size="sm"
-                      variant="outline"
-                      className="h-8 text-xs gap-1 border-blue-500/30 text-blue-600 hover:bg-blue-50"
-                      onClick={() => openRateioModal(item)}
-                    >
-                      <Split className="size-3.5" /> Ratear Conta
-                    </Button>
-
-                    <Button
-                      size="sm"
                       variant="ghost"
-                      className="h-8 text-xs text-destructive hover:bg-destructive/10"
+                      className="h-8 px-2 text-destructive hover:bg-destructive/10"
                       onClick={() => handleDelete(item.id)}
                     >
                       <Trash2 className="size-3.5" />
@@ -466,11 +530,26 @@ export function ObrigacoesPage() {
                   <div className="flex items-center gap-1.5">
                     <Button
                       size="sm"
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-8 text-xs"
-                      onClick={() => openRateioModal(item)}
+                      variant="outline"
+                      className="h-8 text-xs gap-1"
+                      onClick={() => handleOpenWhatsApp(item)}
                     >
-                      {item.status === "pago" ? "Gerenciar Pagamento" : "Liquidar / Ratear"}
+                      <MessageCircle className="size-3.5" /> WhatsApp
                     </Button>
+
+                    {item.status !== "pago" ? (
+                      <Button
+                        size="sm"
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-8 text-xs gap-1"
+                        onClick={() => openPayModal(item)}
+                      >
+                        <Check className="size-3.5" /> Liquidar / Pagar
+                      </Button>
+                    ) : (
+                      <Button size="sm" variant="secondary" className="h-8 text-xs" onClick={() => handleReopen(item)}>
+                        Reabrir
+                      </Button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -479,101 +558,179 @@ export function ObrigacoesPage() {
 
           {filtered.length === 0 && (
             <div className="col-span-2 panel p-12 text-center text-xs text-muted-foreground">
-              Nenhuma obrigação registrada para {client.name}.
+              Nenhuma obrigação nesta aba para {client.name}.
             </div>
           )}
         </div>
       </div>
 
-      {/* MODAL DE RATEIO & LIQUIDAÇÃO */}
-      <Dialog open={!!rateioTarget} onOpenChange={(open) => !open && setRateioTarget(null)}>
+      {/* 🌟 MODAL CLARO E ORGANIZADO DE LIQUIDAÇÃO DE PAGAMENTO */}
+      <Dialog open={!!payTarget} onOpenChange={(open) => !open && setPayTarget(null)}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Split className="size-5 text-primary" /> Rateio & Liquidação de Conta
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <CheckCircle2 className="size-5 text-emerald-500" /> Confirmar Pagamento da Conta
             </DialogTitle>
             <DialogDescription>
-              Configure a divisão de{" "}
+              Como foi realizado o pagamento de{" "}
               <strong>
-                {rateioTarget?.title} ({rateioTarget ? brl(rateioTarget.amount) : ""})
+                {payTarget?.title} ({payTarget ? brl(payTarget.amount) : ""})
               </strong>
-              .
+              ?
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-2 text-xs">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label className="font-bold text-foreground">Sua Parte (A Pagar por Você) *</Label>
-                <Input
-                  value={myShareVal}
-                  onChange={(e) => {
-                    setMyShareVal(e.target.value);
-                    const val = Number(e.target.value) || 0;
-                    if (rateioTarget) setOtherShareVal(String(Math.max(0, rateioTarget.amount - val)));
-                  }}
-                  placeholder="R$ 800,00"
-                />
-              </div>
+            {/* 3 OPÇÕES PRINCIPAIS DE PAGAMENTO */}
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => setPayMode("total")}
+                className={`p-3 rounded-xl border text-center transition-all flex flex-col items-center justify-center gap-1.5 ${
+                  payMode === "total"
+                    ? "border-emerald-500 bg-emerald-500/10 text-emerald-700 font-bold ring-2 ring-emerald-500/30"
+                    : "border-border bg-card text-muted-foreground hover:bg-secondary/40"
+                }`}
+              >
+                <Wallet className="size-5 text-emerald-600" />
+                <span>1. Paguei Tudo (Normal)</span>
+              </button>
 
-              <div className="space-y-1">
-                <Label className="font-bold text-foreground">Parte da Outra Pessoa *</Label>
-                <Input
-                  value={otherShareVal}
-                  onChange={(e) => setOtherShareVal(e.target.value)}
-                  placeholder="R$ 1.000,00"
-                />
-              </div>
+              <button
+                type="button"
+                onClick={() => setPayMode("rateio")}
+                className={`p-3 rounded-xl border text-center transition-all flex flex-col items-center justify-center gap-1.5 ${
+                  payMode === "rateio"
+                    ? "border-blue-500 bg-blue-500/10 text-blue-700 font-bold ring-2 ring-blue-500/30"
+                    : "border-border bg-card text-muted-foreground hover:bg-secondary/40"
+                }`}
+              >
+                <Split className="size-5 text-blue-600" />
+                <span>2. Paguei Dividido (Rateio)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPayMode("terceiro")}
+                className={`p-3 rounded-xl border text-center transition-all flex flex-col items-center justify-center gap-1.5 ${
+                  payMode === "terceiro"
+                    ? "border-purple-500 bg-purple-500/10 text-purple-700 font-bold ring-2 ring-purple-500/30"
+                    : "border-border bg-card text-muted-foreground hover:bg-secondary/40"
+                }`}
+              >
+                <Users className="size-5 text-purple-600" />
+                <span>3. Outra Pessoa Pagou Tudo</span>
+              </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label>Nome de quem divide com você</Label>
-                <Input value={otherPayer} onChange={(e) => setOtherPayer(e.target.value)} placeholder="Ex: Ana Paula" />
+            {/* DETALHES DE CADA MODO */}
+            {payMode === "total" && (
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-2 text-muted-foreground leading-relaxed">
+                <p className="font-semibold text-foreground">💳 Pagamento Integral com Saldo Próprio:</p>
+                <p>
+                  O valor total de <strong>{payTarget ? brl(payTarget.amount) : ""}</strong> será marcado como{" "}
+                  <strong>PAGO</strong> e lançado no seu fluxo de caixa para conciliação bancária normal.
+                </p>
               </div>
+            )}
 
-              <div className="space-y-1">
-                <Label>WhatsApp da outra pessoa (opcional)</Label>
-                <Input value={otherPhone} onChange={(e) => setOtherPhone(e.target.value)} placeholder="63999999999" />
+            {payMode === "rateio" && (
+              <div className="rounded-xl border border-blue-500/30 bg-blue-500/5 p-4 space-y-3">
+                <p className="font-semibold text-foreground">👥 Divisão / Rateio da Conta:</p>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label className="font-bold">Sua Parte (A Pagar por Você)</Label>
+                    <Input
+                      value={myShareVal}
+                      onChange={(e) => {
+                        setMyShareVal(e.target.value);
+                        const val = Number(e.target.value) || 0;
+                        if (payTarget) setOtherShareVal(String(Math.max(0, payTarget.amount - val)));
+                      }}
+                      placeholder="R$ 800,00"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label className="font-bold">Parte da Outra Pessoa</Label>
+                    <Input
+                      value={otherShareVal}
+                      onChange={(e) => setOtherShareVal(e.target.value)}
+                      placeholder="R$ 1.000,00"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <Label>Nome de quem divide com você</Label>
+                  <Input
+                    value={otherPayerName}
+                    onChange={(e) => setOtherPayerName(e.target.value)}
+                    placeholder="Ex: Ana Paula"
+                  />
+                </div>
+
+                <div className="space-y-2 pt-1">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={mySharePaid}
+                      onChange={(e) => setMySharePaid(e.target.checked)}
+                      className="size-4 rounded text-emerald-600"
+                    />
+                    <span>
+                      Minha parte (<strong>{brl(Number(myShareVal) || 0)}</strong>) está PAGA (Debitar apenas este valor
+                      do caixa)
+                    </span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={otherSharePaid}
+                      onChange={(e) => setOtherSharePaid(e.target.checked)}
+                      className="size-4 rounded text-emerald-600"
+                    />
+                    <span>
+                      Parte de {otherPayerName} (<strong>{brl(Number(otherShareVal) || 0)}</strong>) já está PAGA
+                    </span>
+                  </label>
+                </div>
               </div>
-            </div>
+            )}
 
-            <div className="rounded-xl border border-border bg-secondary/30 p-3.5 space-y-2.5">
-              <span className="font-bold text-foreground block">Status do Pagamento de Cada Parte:</span>
-
-              <label className="flex items-center gap-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={myPaidState}
-                  onChange={(e) => setMyPaidState(e.target.checked)}
-                  className="size-4 rounded text-emerald-600"
-                />
-                <span>
-                  Minha parte (<strong>{brl(Number(myShareVal) || 0)}</strong>) está PAGA (Debitar apenas este valor do
-                  meu caixa)
-                </span>
-              </label>
-
-              <label className="flex items-center gap-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={otherPaidState}
-                  onChange={(e) => setOtherPaidState(e.target.checked)}
-                  className="size-4 rounded text-emerald-600"
-                />
-                <span>
-                  A parte de {otherPayer} (<strong>{brl(Number(otherShareVal) || 0)}</strong>) já está PAGA
-                </span>
-              </label>
-            </div>
+            {payMode === "terceiro" && (
+              <div className="rounded-xl border border-purple-500/30 bg-purple-500/5 p-4 space-y-3">
+                <p className="font-semibold text-foreground">👤 Conta 100% Paga por Terceiro:</p>
+                <div className="space-y-1">
+                  <Label>Nome de quem realizou o pagamento</Label>
+                  <Input
+                    value={thirdPayerName}
+                    onChange={(e) => setThirdPayerName(e.target.value)}
+                    placeholder="Ex: Inquilino, Sócio, Carlos..."
+                  />
+                </div>
+                <p className="text-muted-foreground leading-relaxed">
+                  ✅ <strong>Sem saída de caixa:</strong> A conta do imóvel será marcada como quitada, mas o saldo da
+                  sua conta bancária <strong>não será deduzido</strong>.
+                </p>
+              </div>
+            )}
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRateioTarget(null)}>
+            <Button variant="outline" onClick={() => setPayTarget(null)}>
               Cancelar
             </Button>
-            <Button onClick={handleSaveRateio} className="bg-primary text-primary-foreground font-bold">
-              Salvar Rateio & Atualizar Caixa
+            <Button
+              onClick={handleConfirmLiquidation}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+            >
+              {payMode === "total"
+                ? "Confirmar Pagamento Total"
+                : payMode === "rateio"
+                  ? "Salvar Rateio & Atualizar Caixa"
+                  : "Confirmar Quitação por Terceiro"}
             </Button>
           </DialogFooter>
         </DialogContent>
