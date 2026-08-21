@@ -105,19 +105,26 @@ export function PainelPrincipal() {
   const aPagar = clientEntries.filter((e) => e.type === "pagar").reduce((s, e) => s + (e.amount || 0), 0);
   const totalObrigacoesAberto = obligations.filter((o) => o.status !== "pago").reduce((s, o) => s + o.amount, 0);
   const despesasImoveisMes = properties.reduce((acc, p) => {
-    return acc + (p.expenses || []).reduce((s: number, exp: any) => s + (exp.frequency === "mensal" ? exp.amount : exp.amount / 12), 0);
+    return (
+      acc +
+      (p.expenses || []).reduce(
+        (s: number, exp: any) => s + (exp.frequency === "mensal" ? exp.amount : exp.amount / 12),
+        0,
+      )
+    );
   }, 0);
 
   const saldoDisponivel = client.balance || 0;
   const consolidadoCarteira = myClients.reduce((s, c) => s + (c.balance || 0), 0);
 
   // Métricas Avançadas de BPO
-  const gastoMedioMensal = (aPagar + totalObrigacoesAberto + despesasImoveisMes) || 3000;
+  const gastoMedioMensal = aPagar + totalObrigacoesAberto + despesasImoveisMes || 3000;
   const gastoDiario = gastoMedioMensal / 30;
   const cashRunwayDias = gastoDiario > 0 ? Math.floor(saldoDisponivel / gastoDiario) : 90;
 
   const totalTitulos = clientEntries.length + obligations.length;
-  const titulosPagos = clientEntries.filter((e) => e.status === "pago").length + obligations.filter((o) => o.status === "pago").length;
+  const titulosPagos =
+    clientEntries.filter((e) => e.status === "pago").length + obligations.filter((o) => o.status === "pago").length;
   const pontualidadePerc = totalTitulos > 0 ? Math.round((titulosPagos / totalTitulos) * 100) : 100;
 
   // Dados para o Gráfico de Evolução Mensal (Recharts)
@@ -129,9 +136,12 @@ export function PainelPrincipal() {
       { mes: "Jun/26", receitas: 28500, despesas: 19200, saldo: 23700 },
       { mes: "Jul/26", receitas: 24200, despesas: 18100, saldo: 29800 },
       {
-        mes: "Ago/26 (Atual)",
+        mes: "Ago/26",
         receitas: aReceber > 0 ? aReceber : 31500,
-        despesas: (aPagar + totalObrigacoesAberto + despesasImoveisMes) > 0 ? (aPagar + totalObrigacoesAberto + despesasImoveisMes) : 21400,
+        despesas:
+          aPagar + totalObrigacoesAberto + despesasImoveisMes > 0
+            ? aPagar + totalObrigacoesAberto + despesasImoveisMes
+            : 21400,
         saldo: saldoDisponivel > 0 ? saldoDisponivel : 39900,
       },
     ];
@@ -250,14 +260,17 @@ export function PainelPrincipal() {
                 <YAxis tick={{ fontSize: 11 }} tickFormatter={(val) => `R$${val / 1000}k`} />
                 <Tooltip
                   formatter={(val: any) => [brl(Number(val)), ""]}
-                  contentStyle={{ backgroundColor: "rgba(15, 23, 42, 0.95)", borderRadius: "8px", border: "none", color: "#fff", fontSize: "12px" }}
+                  contentStyle={{
+                    backgroundColor: "rgba(15, 23, 42, 0.95)",
+                    borderRadius: "8px",
+                    border: "none",
+                    color: "#fff",
+                    fontSize: "12px",
+                  }}
                 />
                 <Legend wrapperStyle={{ fontSize: "11px", paddingTop: "10px" }} />
-                <Bar dataKey="receitas" name="Receitas (+)" fill="#10b981" radius={} />
-                <Bar dataKey="despesas" name="Despesas (-)" fill="#ef4444" radius={} />
-              </BarChart>
-            </ResponsiveContainer>
-          ={} />
+                <Bar dataKey="receitas" name="Receitas (+)" fill="#10b981" />
+                <Bar dataKey="despesas" name="Despesas (-)" fill="#ef4444" />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -292,7 +305,13 @@ export function PainelPrincipal() {
                 </Pie>
                 <Tooltip
                   formatter={(val: any) => [brl(Number(val)), ""]}
-                  contentStyle={{ backgroundColor: "rgba(15, 23, 42, 0.95)", borderRadius: "8px", border: "none", color: "#fff", fontSize: "12px" }}
+                  contentStyle={{
+                    backgroundColor: "rgba(15, 23, 42, 0.95)",
+                    borderRadius: "8px",
+                    border: "none",
+                    color: "#fff",
+                    fontSize: "12px",
+                  }}
                 />
               </PieChart>
             </ResponsiveContainer>
@@ -313,29 +332,52 @@ export function PainelPrincipal() {
         {client.segment === "pessoal" ? (
           <div className="panel p-5 space-y-3 border-l-4 border-emerald-500">
             <div className="flex items-center justify-between">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">Regra Orçamentária 50/30/20</h4>
-              <Badge variant="outline" className="text-[9px] text-emerald-600 border-emerald-500/30">Finanças Pessoais</Badge>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
+                Regra Orçamentária 50/30/20
+              </h4>
+              <Badge variant="outline" className="text-[9px] text-emerald-600 border-emerald-500/30">
+                Finanças Pessoais
+              </Badge>
             </div>
             <div className="space-y-2 text-xs">
               <div>
-                <div className="flex justify-between font-medium"><span>Necessidades Básicas (Meta 50%)</span><span>52%</span></div>
-                <div className="h-1.5 w-full bg-secondary rounded-full overflow-hidden mt-1"><div className="h-full bg-emerald-500 w-[52%]" /></div>
+                <div className="flex justify-between font-medium">
+                  <span>Necessidades Básicas (Meta 50%)</span>
+                  <span>52%</span>
+                </div>
+                <div className="h-1.5 w-full bg-secondary rounded-full overflow-hidden mt-1">
+                  <div className="h-full bg-emerald-500 w-[52%]" />
+                </div>
               </div>
               <div>
-                <div className="flex justify-between font-medium"><span>Estilo de Vida & Desejos (Meta 30%)</span><span>28%</span></div>
-                <div className="h-1.5 w-full bg-secondary rounded-full overflow-hidden mt-1"><div className="h-full bg-amber-500 w-[28%]" /></div>
+                <div className="flex justify-between font-medium">
+                  <span>Estilo de Vida & Desejos (Meta 30%)</span>
+                  <span>28%</span>
+                </div>
+                <div className="h-1.5 w-full bg-secondary rounded-full overflow-hidden mt-1">
+                  <div className="h-full bg-amber-500 w-[28%]" />
+                </div>
               </div>
               <div>
-                <div className="flex justify-between font-medium"><span>Reserva & Investimentos (Meta 20%)</span><span>20%</span></div>
-                <div className="h-1.5 w-full bg-secondary rounded-full overflow-hidden mt-1"><div className="h-full bg-blue-500 w-[20%]" /></div>
+                <div className="flex justify-between font-medium">
+                  <span>Reserva & Investimentos (Meta 20%)</span>
+                  <span>20%</span>
+                </div>
+                <div className="h-1.5 w-full bg-secondary rounded-full overflow-hidden mt-1">
+                  <div className="h-full bg-blue-500 w-[20%]" />
+                </div>
               </div>
             </div>
           </div>
         ) : (
           <div className="panel p-5 space-y-3 border-l-4 border-blue-500">
             <div className="flex items-center justify-between">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">Margem Operacional & Eficiência</h4>
-              <Badge variant="outline" className="text-[9px] text-blue-600 border-blue-500/30">{segments[client.segment]?.label}</Badge>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
+                Margem Operacional & Eficiência
+              </h4>
+              <Badge variant="outline" className="text-[9px] text-blue-600 border-blue-500/30">
+                {segments[client.segment]?.label}
+              </Badge>
             </div>
             <div className="space-y-2 text-xs">
               <div className="flex justify-between py-1 border-b border-border/60">
@@ -357,4 +399,156 @@ export function PainelPrincipal() {
         <div className="panel p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">Posição Patrimonial</h4>
-            <Link to="/imoveis" className="text-[10px] text-primary hover:underline font-bold">Ver imóveis →</Link>
+            <Link to="/imoveis" className="text-[10px] text-primary hover:underline font-bold">
+              Ver imóveis →
+            </Link>
+          </div>
+          <div className="space-y-2 text-xs">
+            <div className="flex justify-between py-1 border-b border-border/60">
+              <span className="text-muted-foreground">Imóveis Cadastrados:</span>
+              <strong className="text-foreground">{properties.length} unidades</strong>
+            </div>
+            <div className="flex justify-between py-1 border-b border-border/60">
+              <span className="text-muted-foreground">Despesas Fixas dos Imóveis:</span>
+              <strong className="text-destructive num">{brl(despesasImoveisMes)}/mês</strong>
+            </div>
+            <div className="flex justify-between py-1">
+              <span className="text-muted-foreground">Pontualidade de Pagamentos:</span>
+              <Badge className="bg-emerald-500/15 text-emerald-600 border border-emerald-500/30 text-[10px]">
+                {pontualidadePerc}% em dia
+              </Badge>
+            </div>
+          </div>
+        </div>
+
+        <div className="panel p-5 space-y-3">
+          <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">Ações Rápidas de Fechamento</h4>
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <Link to="/conciliacao" className="w-full">
+              <Button size="sm" variant="outline" className="w-full justify-start text-xs h-9 gap-1.5">
+                <Landmark className="size-3.5 text-primary" /> Conciliar ({pendingLines.length})
+              </Button>
+            </Link>
+            <Link to="/documentos" className="w-full">
+              <Button size="sm" variant="outline" className="w-full justify-start text-xs h-9 gap-1.5">
+                <Sparkles className="size-3.5 text-amber-500" /> Leitor IA
+              </Button>
+            </Link>
+            <Link to="/fluxo-de-caixa" className="w-full">
+              <Button size="sm" variant="outline" className="w-full justify-start text-xs h-9 gap-1.5">
+                <LineChartIcon className="size-3.5 text-blue-500" /> Fluxo Caixa
+              </Button>
+            </Link>
+            <Link to="/dre" className="w-full">
+              <Button size="sm" variant="outline" className="w-full justify-start text-xs h-9 gap-1.5">
+                <FileText className="size-3.5 text-emerald-500" /> Ver DRE
+              </Button>
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {isMaster && (
+        <div className="panel p-5 space-y-4">
+          <div className="flex items-center justify-between border-b border-border pb-3">
+            <div>
+              <h3 className="text-sm font-bold text-foreground">
+                Carteira Consolidada de Clientes (Super Administrador)
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                Saldo Consolidado em Carteira:{" "}
+                <strong className="text-emerald-600 num">{brl(consolidadoCarteira)}</strong>
+              </p>
+            </div>
+            <Badge variant="outline" className="text-xs">
+              {myClients.length} Clientes Ativos
+            </Badge>
+          </div>
+
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Cliente</TableHead>
+                <TableHead>Documento</TableHead>
+                <TableHead>Segmento</TableHead>
+                <TableHead className="text-right">Saldo em Conta</TableHead>
+                <TableHead className="text-right">Ação</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {myClients.map((c) => (
+                <TableRow key={c.id} className={c.id === client.id ? "bg-secondary/40 font-medium" : ""}>
+                  <TableCell className="font-medium">
+                    {c.name}
+                    {c.id === client.id && (
+                      <Badge variant="outline" className="ml-2 border-primary text-primary text-[9px]">
+                        Ativo
+                      </Badge>
+                    )}
+                  </TableCell>
+                  <TableCell className="num text-xs text-muted-foreground">{c.doc || "—"}</TableCell>
+                  <TableCell>
+                    <Badge variant="secondary" className="text-xs">
+                      {segments[c.segment]?.label}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="num text-right font-bold">{brl(c.balance || 0)}</TableCell>
+                  <TableCell className="text-right">
+                    <Button
+                      size="sm"
+                      variant={c.id === client.id ? "secondary" : "outline"}
+                      onClick={() => setClientId(c.id)}
+                    >
+                      {c.id === client.id ? "Operando" : "Selecionar"}
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </AppShell>
+  );
+}
+
+function KpiCard({
+  icon: Icon,
+  label,
+  value,
+  hint,
+  tone = "primary",
+  trend,
+}: {
+  icon: React.ElementType;
+  label: string;
+  value: string;
+  hint: string;
+  tone?: "primary" | "success" | "warning" | "destructive";
+  trend?: string;
+}) {
+  const tones = {
+    primary: "text-primary bg-primary/10",
+    success: "text-emerald-600 bg-emerald-500/10",
+    warning: "text-amber-600 bg-amber-500/10",
+    destructive: "text-destructive bg-destructive/10",
+  } as const;
+
+  const toneClass = tones[tone] || tones.primary;
+
+  return (
+    <div className="panel p-5 space-y-2 border border-border bg-card shadow-sm hover:border-primary/40 transition-all">
+      <div className="flex items-center justify-between">
+        <p className="text-xs uppercase tracking-wider text-muted-foreground font-semibold">{label}</p>
+        <span className={"rounded-md p-1.5 " + toneClass}>
+          <Icon className="size-4" />
+        </span>
+      </div>
+      <div className="flex items-baseline justify-between">
+        <p className="num text-2xl font-bold text-foreground">{value}</p>
+        {trend && <span className="text-[10px] font-bold text-emerald-600">{trend}</span>}
+      </div>
+      <p className="text-xs text-muted-foreground">{hint}</p>
+    </div>
+  );
+}
