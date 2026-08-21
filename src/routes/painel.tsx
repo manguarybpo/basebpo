@@ -175,7 +175,19 @@ function PainelPage() {
                       {nome(o.clientId)} · vence {dateBR(o.due)} · {o.status}
                     </p>
                   </div>
-                  <span className="num text-sm font-semibold">{brl(o.amount)}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="num text-sm font-semibold">{brl(o.amount)}</span>
+                    <AvisarCliente
+                      clientId={o.clientId}
+                      item={{
+                        clientName: nome(o.clientId),
+                        title: o.title,
+                        amount: o.amount,
+                        due: o.due,
+                      }}
+                      label="Avisar"
+                    />
+                  </div>
                 </div>
               </li>
             ))}
