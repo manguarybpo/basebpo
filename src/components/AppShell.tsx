@@ -23,7 +23,6 @@ import {
   Landmark,
   Layers,
   LayoutDashboard,
-  Leaf,
   LineChart,
   Lock,
   LogOut,
@@ -55,7 +54,8 @@ import { useSession } from "@/context/session-context";
 import { moduleByPath, roleLabel, type ModuleId } from "@/lib/roles";
 import { ClientPicker } from "@/components/ClientPicker";
 import { useTheme } from "@/context/theme-context";
-import { useAuth, MASTER_EMAILS } from "@/context/auth-context";
+import { useAuth } from "@/context/auth-context";
+import { BrandLogo } from "@/components/BrandLogo";
 
 // COTAÇÕES DE MERCADO
 const liveQuotes = [
@@ -150,8 +150,7 @@ export function AppShell({
   const allowed = !currentModule || can(currentModule);
 
   const userEmail = (authUser?.email || "").toLowerCase().trim();
-  const isMasterUser = isMaster || MASTER_EMAILS.includes(userEmail);
-  const isBlockedOrPending = !isMasterUser && (role === ("pendente" as any) || role === ("bloqueado" as any));
+  const isBlockedOrPending = !isMaster && (role === ("pendente" as any) || role === ("bloqueado" as any));
 
   if (authLoading || !session) {
     return (
@@ -263,12 +262,12 @@ export function AppShell({
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      {/* SIDEBAR COM A FOLHA VERDE */}
+      {/* SIDEBAR COM O LOGO */}
       <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-sidebar-border bg-sidebar lg:flex z-30 shadow-sm">
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-sidebar-border px-5">
           <Link to="/" className="flex items-center gap-3">
-            <span className="flex size-9 items-center justify-center rounded-xl bg-emerald-500 text-white font-bold shadow-md shadow-emerald-500/20">
-              <Leaf className="size-5" />
+            <span className="flex size-9 items-center justify-center rounded-xl bg-emerald-500 text-white shadow-md shadow-emerald-500/20">
+              <BrandLogo size={20} color="#ffffff" />
             </span>
             <div className="leading-tight">
               <p className="font-display font-bold text-sm text-sidebar-foreground">BPO Flow</p>
