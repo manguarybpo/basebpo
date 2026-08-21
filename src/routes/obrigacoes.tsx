@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
+import { AvisarCliente } from "@/components/AvisarCliente";
 import { useActiveClient } from "@/context/client-context";
 import { brl, dateBR } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
@@ -140,7 +141,7 @@ export function ObrigacoesPage() {
   };
 
   const handleTogglePaid = (item: ObligationItem) => {
-    const nextStatus = item.status === "pago" ? "pendente" : "pago";
+    const nextStatus: ObligationItem["status"] = item.status === "pago" ? "pendente" : "pago";
     const updated = obligations.map((o) => (o.id === item.id ? { ...o, status: nextStatus } : o));
     saveObligations(updated);
     toast.success(nextStatus === "pago" ? "Marcada como paga!" : "Reaberta como pendente!");
@@ -271,6 +272,17 @@ export function ObrigacoesPage() {
                   >
                     <Pencil className="size-3.5" /> Editar
                   </Button>
+                  <AvisarCliente
+                    clientId={item.clientId}
+                    item={{
+                      clientName: client.name,
+                      title: item.title,
+                      amount: item.amount,
+                      due: item.due,
+                      docName: item.docName,
+                    }}
+                    label="Avisar"
+                  />
                   <Button
                     size="sm"
                     variant="ghost"

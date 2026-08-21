@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Barcode, Copy, Download } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
+import { AvisarCliente } from "@/components/AvisarCliente";
 import { ClientScopeNote } from "@/components/ClientScopeNote";
 import { useActiveClient } from "@/context/client-context";
 import { boletos } from "@/lib/operacoes";
@@ -95,6 +96,18 @@ function BoletosPage() {
               <Button size="sm" variant="outline">
                 <Download className="size-3.5" /> {b.file}
               </Button>
+              <AvisarCliente
+                clientId={b.clientId}
+                item={{
+                  clientName: clients.find((c) => c.id === b.clientId)?.name ?? "cliente",
+                  title: `boleto ${b.payee}`,
+                  amount: b.amount,
+                  due: b.due,
+                  digitable: b.digitable,
+                  docName: b.file,
+                }}
+                label="Avisar"
+              />
             </div>
           </article>
         ))}

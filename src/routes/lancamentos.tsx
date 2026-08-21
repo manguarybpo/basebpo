@@ -60,7 +60,7 @@ export type FinancialEntry = {
   status: "aberto" | "pago" | "atrasado";
   isReconciled: boolean;
   reconciledAccount?: string;
-  attachment?: string;
+  attachment?: string | undefined;
 };
 
 const marketCommodities = [
