@@ -75,7 +75,7 @@ export function PainelPrincipal() {
 
   const entriesKey = `agrobpo:entries:${client.id}`;
   const linesKey = `agrobpo:banklines:${client.id}`;
-  const obKey = `agrobpo:obligations:${client.id}`;
+  const obKey = `agrobpo:obligations_v2:${client.id}`;
   const propsKey = `agrobpo:properties:${client.id}`;
 
   const [clientEntries, setClientEntries] = useState<any[]>([]);
@@ -159,7 +159,6 @@ export function PainelPrincipal() {
     return defaultData.filter((d) => d.value > 0);
   }, [despesasImoveisMes, aPagar, totalObrigacoesAberto]);
 
-  // Envio de Resumo Executivo no WhatsApp
   const handleSendSummaryWhatsApp = () => {
     const message =
       `*📊 Resumo Executivo BPO Flow — ${client.name}*\n` +
@@ -183,7 +182,6 @@ export function PainelPrincipal() {
       subtitle={`Visão analítica, projeções e saúde operacional de ${client.name}`}
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          {/* BOTÃO ENVIAR RESUMO NO WHATSAPP */}
           <Button
             size="sm"
             onClick={handleSendSummaryWhatsApp}
@@ -206,7 +204,6 @@ export function PainelPrincipal() {
         </div>
       }
     >
-      {/* 4 CARDS KPIS PRINCIPAIS */}
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           icon={Wallet}
@@ -239,9 +236,7 @@ export function PainelPrincipal() {
         />
       </section>
 
-      {/* PAINÉIS DE GRÁFICOS RECHARTS */}
       <div className="grid gap-6 lg:grid-cols-[1.8fr_1.2fr]">
-        {/* GRÁFICO 1: EVOLUÇÃO RECEITAS X DESPESAS X SALDO */}
         <div className="panel p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
             <div>
@@ -279,7 +274,6 @@ export function PainelPrincipal() {
           </div>
         </div>
 
-        {/* GRÁFICO 2: ROSCA DE DISTRIBUIÇÃO DE DESPESAS */}
         <div className="panel p-5 space-y-4">
           <div className="flex items-center justify-between border-b border-border pb-3">
             <div>
@@ -331,9 +325,7 @@ export function PainelPrincipal() {
         </div>
       </div>
 
-      {/* WIDGETS INTELIGENTES POR SEGMENTO DO CLIENTE */}
       <section className="grid gap-6 lg:grid-cols-3">
-        {/* WIDGET 1: ANÁLISE 50/30/20 (PESSOAL) OU MARGEM OPERACIONAL (PJ) */}
         {client.segment === "pessoal" ? (
           <div className="panel p-5 space-y-3 border-l-4 border-emerald-500">
             <div className="flex items-center justify-between">
@@ -401,7 +393,6 @@ export function PainelPrincipal() {
           </div>
         )}
 
-        {/* WIDGET 2: PATRIMÔNIO & DESPESAS FIXAS */}
         <div className="panel p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">Posição Patrimonial</h4>
@@ -427,7 +418,6 @@ export function PainelPrincipal() {
           </div>
         </div>
 
-        {/* WIDGET 3: ATALHOS RÁPIDOS DO OPERADOR */}
         <div className="panel p-5 space-y-3">
           <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">Ações Rápidas de Fechamento</h4>
           <div className="grid grid-cols-2 gap-2 text-xs">
@@ -455,7 +445,6 @@ export function PainelPrincipal() {
         </div>
       </section>
 
-      {/* ABAS COM PROTEÇÃO DE CARTEIRA PARA O MESTRE */}
       {isMaster && (
         <div className="panel p-5 space-y-4">
           <div className="flex items-center justify-between border-b border-border pb-3">
