@@ -95,6 +95,18 @@ function BoletosPage() {
               <Button size="sm" variant="outline">
                 <Download className="size-3.5" /> {b.file}
               </Button>
+              <AvisarCliente
+                clientId={b.clientId}
+                item={{
+                  clientName: clients.find((c) => c.id === b.clientId)?.name ?? "cliente",
+                  title: `boleto ${b.payee}`,
+                  amount: b.amount,
+                  due: b.due,
+                  digitable: b.digitable,
+                  docName: b.file,
+                }}
+                label="Avisar"
+              />
             </div>
           </article>
         ))}
