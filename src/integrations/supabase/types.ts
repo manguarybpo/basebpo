@@ -14,6 +14,109 @@ export type Database = {
   }
   public: {
     Tables: {
+      bank_accounts: {
+        Row: {
+          account: string
+          agency: string
+          bank_name: string
+          client_id: string
+          code: string
+          created_at: string
+          created_by: string | null
+          id: string
+          initial_balance: number
+          type: string
+          updated_at: string
+        }
+        Insert: {
+          account?: string
+          agency?: string
+          bank_name: string
+          client_id: string
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          initial_balance?: number
+          type?: string
+          updated_at?: string
+        }
+        Update: {
+          account?: string
+          agency?: string
+          bank_name?: string
+          client_id?: string
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          initial_balance?: number
+          type?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bank_accounts_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      categories: {
+        Row: {
+          active: boolean
+          client_id: string
+          code: string
+          created_at: string
+          created_by: string | null
+          dre_line: string
+          group_name: string
+          id: string
+          name: string
+          parent: string
+          type: string
+          updated_at: string
+        }
+        Insert: {
+          active?: boolean
+          client_id: string
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          dre_line?: string
+          group_name?: string
+          id?: string
+          name: string
+          parent?: string
+          type?: string
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          client_id?: string
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          dre_line?: string
+          group_name?: string
+          id?: string
+          name?: string
+          parent?: string
+          type?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "categories_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_access: {
         Row: {
           client_id: string
@@ -94,6 +197,56 @@ export type Database = {
         }
         Relationships: []
       }
+      cost_centers: {
+        Row: {
+          active: boolean
+          client_id: string
+          code: string
+          created_at: string
+          created_by: string | null
+          criteria: string
+          hectares: number
+          id: string
+          kind: string
+          name: string
+          updated_at: string
+        }
+        Insert: {
+          active?: boolean
+          client_id: string
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          criteria?: string
+          hectares?: number
+          id?: string
+          kind?: string
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          client_id?: string
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          criteria?: string
+          hectares?: number
+          id?: string
+          kind?: string
+          name?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cost_centers_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       documents: {
         Row: {
           arquivo: string
@@ -162,6 +315,90 @@ export type Database = {
           },
         ]
       }
+      financial_entries: {
+        Row: {
+          account_id: string | null
+          amount: number
+          attachment: string | null
+          category: string
+          client_id: string
+          cost_center: string
+          counterparty: string
+          created_at: string
+          created_by: string | null
+          description: string
+          due: string | null
+          id: string
+          installment: string | null
+          is_reconciled: boolean
+          receipts: Json
+          reconciled_account: string | null
+          reconciled_date: string | null
+          status: string
+          type: string
+          updated_at: string
+        }
+        Insert: {
+          account_id?: string | null
+          amount?: number
+          attachment?: string | null
+          category?: string
+          client_id: string
+          cost_center?: string
+          counterparty?: string
+          created_at?: string
+          created_by?: string | null
+          description: string
+          due?: string | null
+          id?: string
+          installment?: string | null
+          is_reconciled?: boolean
+          receipts?: Json
+          reconciled_account?: string | null
+          reconciled_date?: string | null
+          status?: string
+          type?: string
+          updated_at?: string
+        }
+        Update: {
+          account_id?: string | null
+          amount?: number
+          attachment?: string | null
+          category?: string
+          client_id?: string
+          cost_center?: string
+          counterparty?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          due?: string | null
+          id?: string
+          installment?: string | null
+          is_reconciled?: boolean
+          receipts?: Json
+          reconciled_account?: string | null
+          reconciled_date?: string | null
+          status?: string
+          type?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "financial_entries_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "bank_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "financial_entries_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       obligations: {
         Row: {
           amount: number
@@ -221,6 +458,74 @@ export type Database = {
           },
         ]
       }
+      parties: {
+        Row: {
+          active: boolean
+          address: Json
+          client_id: string
+          created_at: string
+          created_by: string | null
+          doc: string
+          email: string
+          id: string
+          ie: string
+          kind: string
+          name: string
+          note: string
+          phone: string
+          photo: string
+          role: string
+          trade_name: string
+          updated_at: string
+        }
+        Insert: {
+          active?: boolean
+          address?: Json
+          client_id: string
+          created_at?: string
+          created_by?: string | null
+          doc?: string
+          email?: string
+          id?: string
+          ie?: string
+          kind?: string
+          name: string
+          note?: string
+          phone?: string
+          photo?: string
+          role?: string
+          trade_name?: string
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          address?: Json
+          client_id?: string
+          created_at?: string
+          created_by?: string | null
+          doc?: string
+          email?: string
+          id?: string
+          ie?: string
+          kind?: string
+          name?: string
+          note?: string
+          phone?: string
+          photo?: string
+          role?: string
+          trade_name?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "parties_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           created_at: string
@@ -244,6 +549,56 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      tasks: {
+        Row: {
+          client_id: string
+          column_id: string
+          created_at: string
+          created_by: string | null
+          due: string | null
+          id: string
+          owner: string
+          priority: string
+          tag: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          client_id: string
+          column_id?: string
+          created_at?: string
+          created_by?: string | null
+          due?: string | null
+          id?: string
+          owner?: string
+          priority?: string
+          tag?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          client_id?: string
+          column_id?: string
+          created_at?: string
+          created_by?: string | null
+          due?: string | null
+          id?: string
+          owner?: string
+          priority?: string
+          tag?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tasks_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       user_approvals: {
         Row: {
