@@ -1,7 +1,9 @@
 import { supabase } from "@/integrations/supabase/client";
 import { clients as mockClients, type Client, type ClientKind } from "@/lib/mock-data";
 import type { SegmentId } from "@/lib/segments";
-import type { Obligation, ObligationDoc } from "@/lib/operacoes";
+import type { Obligation, ObligationDoc, Task } from "@/lib/operacoes";
+import type { Address, Category, CostCenter, Party } from "@/lib/cadastros";
+import type { ClientBankAccount, FinancialEntry } from "@/lib/financeiro";
 import type { Role } from "@/lib/roles";
 
 const LOCAL_CLIENTS_KEY = "agrobpo:custom_clients_v2";
