@@ -17,16 +17,6 @@ type Ctx = {
   signOut: () => Promise<void>;
 };
 
-// Mantido para compatibilidade com outros arquivos do sistema
-export const MASTER_EMAIL = "iago.carvalho1@mail.uft.edu.br";
-
-// Lista com os 3 Super Administradores com acesso total
-export const MASTER_EMAILS: string[] = [
-  "iago.carvalho1@mail.uft.edu.br",
-  "imanguary@gmail.com",
-  "manguarypessoal@gmail.com",
-];
-
 const AuthContext = createContext<Ctx | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -35,6 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<Role | null>(null);
   const [fullName, setFullName] = useState("");
   const [approval, setApproval] = useState<ApprovalStatus | null>(null);
+  const [isMaster, setIsMaster] = useState(false);
 
   useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
@@ -54,42 +45,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const uid = session?.user?.id;
-    const email = (session?.user?.email ?? "").trim().toLowerCase();
 
     if (!uid) {
       setRole(null);
       setFullName("");
+      setIsMaster(false);
       return;
     }
-
-    const isMasterUser = MASTER_EMAILS.includes(email);
 
     let active = true;
     void (async () => {
       try {
-        const [{ data: roles }, { data: profile }] = await Promise.all([
+        const [{ data: roles }, { data: profile }, { data: masterFlag, error: masterErr }] = await Promise.all([
           supabase.from("user_roles").select("role").eq("user_id", uid),
           supabase.from("profiles").select("full_name").eq("id", uid).maybeSingle(),
+          supabase.rpc("am_i_master"),
         ]);
 
         if (!active) return;
 
         const list = (roles ?? []).map((r) => r.role as Role);
+        const master = !masterErr && Boolean(masterFlag);
 
-        if (isMasterUser || list.includes("admin" as Role)) {
-          setRole("admin" as Role);
-        } else {
-          setRole((list[0] as Role) ?? ("bpo" as Role));
-        }
-
+        setIsMaster(master);
+        setRole(master || list.includes("admin" as Role) ? ("admin" as Role) : ((list[0] as Role) ?? ("bpo" as Role)));
         setFullName(profile?.full_name || session?.user?.email || "");
-      } catch (err) {
+      } catch {
         if (!active) return;
-        if (isMasterUser) {
-          setRole("admin" as Role);
-        } else {
-          setRole("bpo" as Role);
-        }
+        setIsMaster(false);
+        setRole("bpo" as Role);
         setFullName(session?.user?.email || "");
       }
     })();
@@ -99,26 +83,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [session]);
 
-  const currentEmail = (session?.user?.email ?? "").trim().toLowerCase();
-  const isMaster = MASTER_EMAILS.includes(currentEmail);
-
   const uid = session?.user?.id ?? null;
   const refreshApproval = useCallback(async () => {
     if (!uid) {
       setApproval(null);
       return;
     }
-    if (MASTER_EMAILS.includes((session?.user?.email ?? "").trim().toLowerCase())) {
-      setApproval("approved");
-      return;
-    }
-    const { data } = await supabase
-      .from("user_approvals")
-      .select("status")
-      .eq("user_id", uid)
-      .maybeSingle();
+    const { data } = await supabase.from("user_approvals").select("status").eq("user_id", uid).maybeSingle();
     setApproval(((data?.status as ApprovalStatus) ?? "pending") as ApprovalStatus);
-  }, [uid, session?.user?.email]);
+  }, [uid]);
 
   useEffect(() => {
     void refreshApproval();
@@ -141,7 +114,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       )
       .subscribe();
 
-    // rede de segurança: revalida ao voltar para a aba
     const onFocus = () => void refreshApproval();
     window.addEventListener("focus", onFocus);
 
