@@ -1,11 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import {
-  initialTasks,
-  type Obligation,
-  type ObligationDoc,
-  type Task,
-  type TaskColumn,
-} from "@/lib/operacoes";
+import { initialTasks, type Obligation, type ObligationDoc, type Task, type TaskColumn } from "@/lib/operacoes";
 import { useAuth } from "@/context/auth-context";
 import { fetchObligations, insertObligation, updateObligation } from "@/lib/remote";
 
@@ -17,6 +11,7 @@ type Ctx = {
   attachDoc: (id: string, doc: ObligationDoc) => void;
   setObligationStatus: (id: string, status: Obligation["status"]) => void;
   addObligation: (o: Omit<Obligation, "id">) => void;
+  approveObligationAsClient: (id: string) => Promise<void>;
 };
 
 const OperacoesContext = createContext<Ctx | null>(null);
@@ -74,14 +69,11 @@ export function OperacoesProvider({ children }: { children: ReactNode }) {
     () => ({
       tasks,
       obligations,
-      moveTask: (id, column) =>
-        setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, column } : t))),
+      moveTask: (id, column) => setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, column } : t))),
       addTask: (t) => setTasks((prev) => [{ ...t, id: `t${Date.now()}` }, ...prev]),
       attachDoc: (id, doc) => {
         const next = [...(obligations.find((o) => o.id === id)?.docs ?? []), doc];
-        setObligations((prev) =>
-          prev.map((o) => (o.id === id ? { ...o, docs: next } : o)),
-        );
+        setObligations((prev) => prev.map((o) => (o.id === id ? { ...o, docs: next } : o)));
         void updateObligation(id, { docs: next }).catch(() => undefined);
       },
       setObligationStatus: (id, status) => {
@@ -93,8 +85,18 @@ export function OperacoesProvider({ children }: { children: ReactNode }) {
           .then((saved) => setObligations((prev) => [saved, ...prev]))
           .catch(() => undefined);
       },
+      // Usada pelo Portal do Cliente — propaga o erro (sem catch silencioso)
+      // pra tela poder avisar o cliente se a aprovação não for salva.
+      approveObligationAsClient: async (id: string) => {
+        const nowIso = new Date().toISOString();
+        await updateObligation(id, {
+          client_approved_at: nowIso,
+          client_approved_by: authUser?.id ?? null,
+        });
+        setObligations((prev) => prev.map((o) => (o.id === id ? { ...o, clientApprovedAt: nowIso } : o)));
+      },
     }),
-    [tasks, obligations],
+    [tasks, obligations, authUser?.id],
   );
 
   return <OperacoesContext.Provider value={value}>{children}</OperacoesContext.Provider>;
