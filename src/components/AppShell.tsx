@@ -292,6 +292,13 @@ export function AppShell({
           module: "permissoes",
           adminOnly: true,
         },
+        {
+          to: "/auditoria",
+          label: "Trilha de Auditoria",
+          icon: History,
+          module: "permissoes",
+          adminOnly: true,
+        },
       ],
     },
   ];
