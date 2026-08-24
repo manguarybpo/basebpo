@@ -321,7 +321,7 @@ export async function insertAuditLog(entry: {
     justification: entry.justification ?? null,
     valid_until: entry.validUntil ?? null,
   });
-  if (error) throw error;
+  if (error) throw friendlyRemoteError(error, "Não foi possível registrar a ação na trilha de auditoria.");
 }
 
 /* ---------- Obrigações Financeiras ---------- */
