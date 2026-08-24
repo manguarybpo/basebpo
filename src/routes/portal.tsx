@@ -18,6 +18,7 @@ import {
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { useActiveClient } from "@/context/client-context";
+import { useOperacoes } from "@/context/operacoes-context";
 import { brl, dateBR } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -37,31 +38,27 @@ export const Route = createFileRoute("/portal")({
 
 export function PortalPage() {
   const { client } = useActiveClient();
+  const { obligations } = useOperacoes();
+  const [approvingId, setApprovingId] = useState<string | null>(null);
+  const { approveObligationAsClient } = useOperacoes();
 
-  const [pendingApprovals, setPendingApprovals] = useState([
-    {
-      id: "ap-1",
-      title: "Guia/tributo — BRK AMBIENTAL",
-      due: "2026-08-21",
-      amount: 263.97,
-      category: "Água & Esgoto",
-      doc: "fatura BRK 8-2026.pdf",
-      approved: false,
-    },
-    {
-      id: "ap-2",
-      title: "Guia/tributo — Energisa Tocantins",
-      due: "2026-08-26",
-      amount: 378.37,
-      category: "Energia Elétrica",
-      doc: "fatura_energisa_08_2026.pdf",
-      approved: false,
-    },
-  ]);
+  // Contas reais deste cliente, marcadas como visíveis a ele e ainda não pagas
+  const visibleItems = obligations
+    .filter((o) => o.clientId === client.id && o.visibleToClient && o.status !== "pago")
+    .sort((a, b) => a.due.localeCompare(b.due));
 
-  const handleApprove = (id: string) => {
-    setPendingApprovals((prev) => prev.map((item) => (item.id === id ? { ...item, approved: true } : item)));
-    toast.success("Pagamento autorizado com sucesso pelo cliente!");
+  const pendingCount = visibleItems.filter((o) => !o.clientApprovedAt).length;
+
+  const handleApprove = async (id: string, title: string) => {
+    setApprovingId(id);
+    try {
+      await approveObligationAsClient(id);
+      toast.success(`"${title}" autorizado com sucesso!`);
+    } catch {
+      toast.error("Não foi possível registrar a autorização agora. Tente novamente em instantes.");
+    } finally {
+      setApprovingId(null);
+    }
   };
 
   return (
@@ -74,8 +71,7 @@ export function PortalPage() {
           </span>
           <h2 className="text-lg font-bold text-foreground">Olá, {client.name}!</h2>
           <p className="text-xs text-muted-foreground max-w-xl leading-relaxed">
-            Aqui você pode autorizar pagamentos preparados pelo seu operador, visualizar notas fiscais e baixar seus
-            fechamentos mensais em PDF.
+            Aqui você pode autorizar pagamentos preparados pelo seu operador e acompanhar o que está pendente.
           </p>
         </div>
 
@@ -91,68 +87,68 @@ export function PortalPage() {
               </p>
             </div>
             <Badge variant="outline" className="text-xs text-amber-600 border-amber-500/30">
-              {pendingApprovals.filter((a) => !a.approved).length} pendentes
+              {pendingCount} pendentes
             </Badge>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-2">
-            {pendingApprovals.map((item) => (
-              <div key={item.id} className="rounded-xl border border-border p-4 bg-secondary/20 space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h4 className="font-bold text-sm text-foreground">{item.title}</h4>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {item.category} · vence {dateBR(item.due)}
-                    </p>
-                  </div>
-                  <span className="num font-bold text-base text-foreground">{brl(item.amount)}</span>
-                </div>
+          {visibleItems.length === 0 ? (
+            <div className="py-10 text-center text-xs text-muted-foreground space-y-2">
+              <CheckCircle2 className="mx-auto size-8 text-emerald-500/60" />
+              <p className="font-semibold text-foreground text-sm">Nada pendente no momento.</p>
+              <p>Assim que o operador preparar uma conta para você, ela aparece aqui.</p>
+            </div>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2">
+              {visibleItems.map((item) => {
+                const doc = item.docs?.[0];
+                const isApproved = Boolean(item.clientApprovedAt);
+                const isBusy = approvingId === item.id;
 
-                <div className="flex items-center justify-between pt-2 border-t border-border/60 text-xs">
-                  <span className="flex items-center gap-1.5 text-muted-foreground truncate">
-                    <Paperclip className="size-3 text-primary" /> {item.doc}
-                  </span>
-                  {item.approved ? (
-                    <Badge className="bg-emerald-500/15 text-emerald-600 border border-emerald-500/30 text-xs gap-1">
-                      <CheckCircle2 className="size-3" /> Aprovado
-                    </Badge>
-                  ) : (
-                    <Button
-                      size="sm"
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-8 text-xs"
-                      onClick={() => handleApprove(item.id)}
-                    >
-                      <Check className="size-3.5 mr-1" /> Autorizar Pagamento
-                    </Button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
+                return (
+                  <div key={item.id} className="rounded-xl border border-border p-4 bg-secondary/20 space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h4 className="font-bold text-sm text-foreground">{item.title}</h4>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          {item.category} · vence {dateBR(item.due)}
+                        </p>
+                      </div>
+                      <span className="num font-bold text-base text-foreground">{brl(item.amount)}</span>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-border/60 text-xs">
+                      <span className="flex items-center gap-1.5 text-muted-foreground truncate">
+                        <Paperclip className="size-3 text-primary" /> {doc?.name || "sem anexo"}
+                      </span>
+                      {isApproved ? (
+                        <Badge className="bg-emerald-500/15 text-emerald-600 border border-emerald-500/30 text-xs gap-1">
+                          <CheckCircle2 className="size-3" /> Aprovado
+                        </Badge>
+                      ) : (
+                        <Button
+                          size="sm"
+                          disabled={isBusy}
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-8 text-xs"
+                          onClick={() => void handleApprove(item.id, item.title)}
+                        >
+                          <Check className="size-3.5 mr-1" /> {isBusy ? "Autorizando..." : "Autorizar Pagamento"}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
-        {/* RELATÓRIOS MENSAIS PARA DOWNLOAD */}
+        {/* RELATÓRIOS MENSAIS — AINDA NÃO DISPONÍVEL */}
         <div className="panel p-5 space-y-3">
-          <h3 className="text-sm font-bold text-foreground">Relatórios Mensais Disponíveis para Download</h3>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-lg border border-border p-3.5 flex items-center justify-between text-xs bg-card">
-              <div>
-                <p className="font-bold text-foreground">Fechamento Mensal BPO — Julho/2026</p>
-                <p className="text-muted-foreground">PDF Consolidado · DRE & Conciliação</p>
-              </div>
-              <Button size="sm" variant="outline" onClick={() => toast.success("Download iniciado!")}>
-                <Download className="size-3.5" />
-              </Button>
-            </div>
-            <div className="rounded-lg border border-border p-3.5 flex items-center justify-between text-xs bg-card">
-              <div>
-                <p className="font-bold text-foreground">Posição de Patrimônio & Imóveis</p>
-                <p className="text-muted-foreground">Extrato de Despesas de Imóveis</p>
-              </div>
-              <Button size="sm" variant="outline" onClick={() => toast.success("Download iniciado!")}>
-                <Download className="size-3.5" />
-              </Button>
-            </div>
+          <h3 className="text-sm font-bold text-foreground">Relatórios Mensais</h3>
+          <div className="rounded-lg border border-dashed border-border p-4 text-xs text-muted-foreground bg-secondary/20">
+            A exportação de fechamento mensal em PDF ainda está em construção. Por enquanto, os dados de DRE e
+            Conciliação já são reais dentro da plataforma — assim que o gerador de PDF estiver pronto, o download
+            aparece aqui.
           </div>
         </div>
       </div>
