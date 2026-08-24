@@ -19,6 +19,7 @@ import {
   FileSignature,
   FileSpreadsheet,
   GaugeCircle,
+  History,
   KanbanSquare,
   Landmark,
   Layers,
