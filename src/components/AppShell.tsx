@@ -96,7 +96,16 @@ export function AppShell({
   const { client, clients, setClientId, chosen, clearClient, segment } = useActiveClient();
   const { user, can } = useSession();
   const { theme, toggleTheme } = useTheme();
-  const { loading: authLoading, session, signOut, fullName, isMaster, user: authUser, role } = useAuth();
+  const {
+    loading: authLoading,
+    session,
+    signOut,
+    fullName,
+    isMaster,
+    user: authUser,
+    approval,
+    refreshApproval,
+  } = useAuth();
   const navigate = useNavigate();
 
   // TODOS OS MENUS INICIAM SEMPRE ABERTOS
