@@ -182,8 +182,7 @@ export function PermissoesPage() {
           <ShieldAlert className="size-10 text-destructive" />
           <h2 className="text-lg font-bold">Módulo Exclusivo para Super Administradores</h2>
           <p className="text-xs text-muted-foreground max-w-md">
-            Apenas os Super Administradores têm permissão para aprovar contas, conceder desbloqueios e auditar
-            acessos.
+            Apenas os Super Administradores têm permissão para aprovar contas, conceder desbloqueios e auditar acessos.
           </p>
           <Link to="/">
             <Button size="sm" className="mt-2">
