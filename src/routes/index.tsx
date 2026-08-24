@@ -36,8 +36,6 @@ import {
   ResponsiveContainer,
   BarChart,
   Bar,
-  AreaChart,
-  Area,
   XAxis,
   YAxis,
   Tooltip,
@@ -51,7 +49,8 @@ import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { useActiveClient } from "@/context/client-context";
 import { useAuth } from "@/context/auth-context";
-import { brl, dateBR } from "@/lib/format";
+import { useOperacoes } from "@/context/operacoes-context";
+import { brl } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -70,145 +69,139 @@ export const Route = createFileRoute("/")({
   component: PainelPrincipal,
 });
 
+// Lê os lançamentos/imóveis salvos de UM cliente específico no localStorage.
+// (Continua localStorage por enquanto — é a mesma fonte que Lançamentos/Conciliação usam hoje.
+// Quando migrarmos "financial_entries" para o Supabase, esta função vira uma query só.)
+function loadClientList<T>(keyPrefix: string, clientId: string): T[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(`${keyPrefix}${clientId}`);
+    return raw ? (JSON.parse(raw) as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+// Mesma coisa, mas agregando vários clientes — usado no modo Consolidado.
+function loadAllClientsList<T>(keyPrefix: string, clientIds: string[]): T[] {
+  const all: T[] = [];
+  clientIds.forEach((id) => all.push(...loadClientList<T>(keyPrefix, id)));
+  return all;
+}
+
+const MONTH_KEYS = ["2026-03", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08"];
+const MONTH_LABELS: Record<string, string> = {
+  "2026-03": "Mar/26",
+  "2026-04": "Abr/26",
+  "2026-05": "Mai/26",
+  "2026-06": "Jun/26",
+  "2026-07": "Jul/26",
+  "2026-08": "Ago/26 (Atual)",
+};
+
+function competenceToKey(competence: string | undefined): string {
+  if (typeof competence !== "string") return "";
+  const [mm, yyyy] = competence.split("/");
+  return mm && yyyy ? `${yyyy}-${mm}` : "";
+}
+
+// Monta a série mensal REAL (entradas/saídas de fato lançadas naquele mês),
+// em vez de estimar o passado multiplicando o total atual por fatores arbitrários.
+function buildMonthlySeries(entries: any[], obligationsForScope: { competence?: string; amount: number }[]) {
+  return MONTH_KEYS.map((key) => {
+    const monthEntries = entries.filter((e) => typeof e.due === "string" && e.due.slice(0, 7) === key);
+    const receitas = monthEntries.filter((e) => e.type === "receber").reduce((s, e) => s + (e.amount || 0), 0);
+    const despesasLancamentos = monthEntries.filter((e) => e.type === "pagar").reduce((s, e) => s + (e.amount || 0), 0);
+    const despesasObrigacoes = obligationsForScope
+      .filter((o) => competenceToKey(o.competence) === key)
+      .reduce((s, o) => s + (o.amount || 0), 0);
+
+    return { mes: MONTH_LABELS[key], receitas, despesas: despesasLancamentos + despesasObrigacoes };
+  });
+}
+
 export function PainelPrincipal() {
   const { client, clients: myClients, setClientId } = useActiveClient();
   const { isMaster } = useAuth();
+  const { obligations } = useOperacoes(); // fonte real (Supabase), a mesma que a tela de Obrigações usa
 
-  // ALTERNADOR: INDIVIDUAL (PADRÃO) OU CONSOLIDADO (MESTRE)
   const [viewMode, setViewMode] = useState<"individual" | "consolidado">("individual");
 
-  const entriesKey = `agrobpo:entries:${client.id}`;
-  const linesKey = `agrobpo:banklines:${client.id}`;
-  const obKey = `agrobpo:obligations_v2:${client.id}`;
-  const propsKey = `agrobpo:properties:${client.id}`;
-
   const [clientEntries, setClientEntries] = useState<any[]>([]);
-  const [pendingLines, setPendingLines] = useState<any[]>([]);
-  const [obligations, setObligations] = useState<any[]>([]);
   const [properties, setProperties] = useState<any[]>([]);
 
   useEffect(() => {
-    try {
-      const e = localStorage.getItem(entriesKey);
-      setClientEntries(e ? JSON.parse(e) : []);
-      const b = localStorage.getItem(linesKey);
-      setPendingLines(b ? JSON.parse(b) : []);
-      const o = localStorage.getItem(obKey);
-      setObligations(o ? JSON.parse(o) : []);
-      const p = localStorage.getItem(propsKey);
-      setProperties(p ? JSON.parse(p) : []);
-    } catch {
-      setClientEntries([]);
-      setPendingLines([]);
-      setObligations([]);
-      setProperties([]);
-    }
-  }, [client.id, entriesKey, linesKey, obKey, propsKey]);
+    setClientEntries(loadClientList("agrobpo:entries:", client.id));
+    setProperties(loadClientList("agrobpo:properties:", client.id));
+  }, [client.id]);
 
-  // CÁLCULOS 100% INDIVIDUAIS DO CLIENTE ATIVO
-  const indAReceber = clientEntries.filter((e) => e.type === "receber").reduce((s, e) => s + (e.amount || 0), 0);
-  const indAPagar = clientEntries.filter((e) => e.type === "pagar").reduce((s, e) => s + (e.amount || 0), 0);
-  const indObrigacoes = obligations.filter((o) => o.status !== "pago").reduce((s, o) => s + o.amount, 0);
-  const indDespesasImoveis = properties.reduce((acc, p) => {
-    return (
-      acc +
-      (p.expenses || []).reduce(
-        (s: number, exp: any) => s + (exp.frequency === "mensal" ? exp.amount : exp.amount / 12),
-        0,
-      )
+  const allClientIds = useMemo(() => myClients.map((c) => c.id), [myClients]);
+  const allEntries = useMemo(() => loadAllClientsList<any>("agrobpo:entries:", allClientIds), [allClientIds]);
+  const allProperties = useMemo(() => loadAllClientsList<any>("agrobpo:properties:", allClientIds), [allClientIds]);
+
+  const propertyExpenseTotal = (props: any[]) =>
+    props.reduce(
+      (acc, p) =>
+        acc +
+        (p.expenses || []).reduce(
+          (s: number, exp: any) => s + (exp.frequency === "mensal" ? exp.amount : exp.amount / 12),
+          0,
+        ),
+      0,
     );
-  }, 0);
+
+  // ---------- INDIVIDUAL (cliente ativo) — 100% real ----------
+  const indObligations = obligations.filter((o) => o.clientId === client.id);
+  const indAReceber = clientEntries.filter((e) => e.type === "receber").reduce((s, e) => s + (e.amount || 0), 0);
+  const indAPagarLancamentos = clientEntries.filter((e) => e.type === "pagar").reduce((s, e) => s + (e.amount || 0), 0);
+  const indObrigacoesAbertas = indObligations.filter((o) => o.status !== "pago").reduce((s, o) => s + o.amount, 0);
+  const indDespesasImoveis = propertyExpenseTotal(properties);
   const indSaldo = client.balance || 0;
+  const indAPagar = indAPagarLancamentos + indObrigacoesAbertas + indDespesasImoveis;
 
-  // CÁLCULOS CONSOLIDADOS (TODA A CARTEIRA)
+  // ---------- CONSOLIDADO (toda a carteira) — agregado real, sem números fixos ----------
   const consSaldo = myClients.reduce((s, c) => s + (c.balance || 0), 0);
-  const consAReceber = indAReceber + 45000;
-  const consAPagar = indAPagar + indObrigacoes + 32000;
+  const consAReceber = allEntries.filter((e) => e.type === "receber").reduce((s, e) => s + (e.amount || 0), 0);
+  const consAPagarLancamentos = allEntries.filter((e) => e.type === "pagar").reduce((s, e) => s + (e.amount || 0), 0);
+  const consObrigacoesAbertas = obligations.filter((o) => o.status !== "pago").reduce((s, o) => s + o.amount, 0);
+  const consDespesasImoveis = propertyExpenseTotal(allProperties);
+  const consAPagar = consAPagarLancamentos + consObrigacoesAbertas + consDespesasImoveis;
 
-  // Variáveis ativas baseadas no modo selecionado
   const displaySaldo = viewMode === "individual" ? indSaldo : consSaldo;
   const displayReceber = viewMode === "individual" ? indAReceber : consAReceber;
-  const displayPagar = viewMode === "individual" ? indAPagar + indObrigacoes + indDespesasImoveis : consAPagar;
+  const displayPagar = viewMode === "individual" ? indAPagar : consAPagar;
 
-  // Métricas de BPO
   const gastoMedio = displayPagar || 3000;
   const gastoDiario = gastoMedio / 30;
   const cashRunwayDias = gastoDiario > 0 ? Math.floor(displaySaldo / gastoDiario) : 90;
 
-  const totalTitulos = clientEntries.length + obligations.length;
-  const titulosPagos =
-    clientEntries.filter((e) => e.status === "pago").length + obligations.filter((o) => o.status === "pago").length;
-  const pontualidadePerc = totalTitulos > 0 ? Math.round((titulosPagos / totalTitulos) * 100) : 100;
-
-  // Gráfico de Evolução (Isolado para o cliente ativo)
   const evolutionChartData = useMemo(() => {
-    if (viewMode === "individual") {
-      return [
-        {
-          mes: "Mar/26",
-          receitas: indAReceber > 0 ? indAReceber * 0.7 : 0,
-          despesas: indAPagar > 0 ? indAPagar * 0.8 : 0,
-        },
-        {
-          mes: "Abr/26",
-          receitas: indAReceber > 0 ? indAReceber * 0.85 : 0,
-          despesas: indAPagar > 0 ? indAPagar * 0.9 : 0,
-        },
-        {
-          mes: "Mai/26",
-          receitas: indAReceber > 0 ? indAReceber * 0.8 : 0,
-          despesas: indAPagar > 0 ? indAPagar * 0.85 : 0,
-        },
-        {
-          mes: "Jun/26",
-          receitas: indAReceber > 0 ? indAReceber * 1.1 : 0,
-          despesas: indAPagar > 0 ? indAPagar * 0.95 : 0,
-        },
-        {
-          mes: "Jul/26",
-          receitas: indAReceber > 0 ? indAReceber * 0.95 : 0,
-          despesas: indAPagar > 0 ? indAPagar * 0.9 : 0,
-        },
-        {
-          mes: "Ago/26 (Atual)",
-          receitas: indAReceber,
-          despesas: indAPagar + indObrigacoes + indDespesasImoveis,
-        },
-      ];
-    }
+    if (viewMode === "individual") return buildMonthlySeries(clientEntries, indObligations);
+    return buildMonthlySeries(allEntries, obligations);
+  }, [viewMode, clientEntries, indObligations, allEntries, obligations]);
 
-    return [
-      { mes: "Mar/26", receitas: 45000, despesas: 32000 },
-      { mes: "Abr/26", receitas: 52000, despesas: 38000 },
-      { mes: "Mai/26", receitas: 48000, despesas: 35000 },
-      { mes: "Jun/26", receitas: 64000, despesas: 41000 },
-      { mes: "Jul/26", receitas: 58000, despesas: 39000 },
-      { mes: "Ago/26 (Atual)", receitas: consAReceber, despesas: consAPagar },
-    ];
-  }, [viewMode, indAReceber, indAPagar, indObrigacoes, indDespesasImoveis, consAReceber, consAPagar]);
-
-  // Gráfico de Rosca (Isolado para o cliente ativo)
   const categoryDonutData = useMemo(() => {
     const data = [
       { name: "Despesas de Imóveis", value: indDespesasImoveis, color: "#10b981" },
-      { name: "Contas & Fornecedores", value: indAPagar, color: "#3b82f6" },
-      { name: "Obrigações & Guias", value: indObrigacoes, color: "#f59e0b" },
+      { name: "Contas & Fornecedores", value: indAPagarLancamentos, color: "#3b82f6" },
+      { name: "Obrigações & Guias", value: indObrigacoesAbertas, color: "#f59e0b" },
     ].filter((d) => d.value > 0);
 
     if (data.length === 0) {
       return [{ name: "Sem despesas registradas", value: 1, color: "#94a3b8" }];
     }
     return data;
-  }, [indDespesasImoveis, indAPagar, indObrigacoes]);
+  }, [indDespesasImoveis, indAPagarLancamentos, indObrigacoesAbertas]);
 
-  // WhatsApp
+  const pendingReconciliation = clientEntries.filter((e) => !e.isReconciled).length;
+
   const handleSendSummaryWhatsApp = () => {
     const message =
       `*📊 Resumo Financeiro BPO — ${client.name}*\n` +
       `📅 *Mês:* Agosto/2026\n\n` +
       `💰 *Saldo em Conta:* ${brl(indSaldo)}\n` +
       `📈 *Receitas Previstas:* ${brl(indAReceber)}\n` +
-      `📉 *Despesas & Contas:* ${brl(indAPagar + indObrigacoes)}\n` +
+      `📉 *Despesas & Contas:* ${brl(indAPagarLancamentos + indObrigacoesAbertas)}\n` +
       `🏢 *Despesas de Imóveis:* ${brl(indDespesasImoveis)}\n` +
       `⏱️ *Autonomia:* ${cashRunwayDias} dias\n\n` +
       `_Relatório gerado pelo seu operador BPO Flow._`;
@@ -227,7 +220,6 @@ export function PainelPrincipal() {
       }
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          {/* ALTERNADOR DE MODO INDIVIDUAL VS CONSOLIDADO */}
           <div className="flex items-center rounded-lg border border-border bg-secondary/40 p-1">
             <Button
               size="sm"
@@ -262,7 +254,6 @@ export function PainelPrincipal() {
         </div>
       }
     >
-      {/* 4 CARDS KPIS COM ISOLAMENTO DE DADOS */}
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           icon={Wallet}
@@ -298,7 +289,6 @@ export function PainelPrincipal() {
         />
       </section>
 
-      {/* GRÁFICOS ISOLADOS */}
       <div className="grid gap-6 lg:grid-cols-[1.8fr_1.2fr]">
         <div className="panel p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
@@ -307,7 +297,7 @@ export function PainelPrincipal() {
                 <LineChartIcon className="size-4 text-primary" />
                 {viewMode === "individual" ? `Evolução Financeira: ${client.name}` : "Evolução da Carteira Consolidada"}
               </h3>
-              <p className="text-xs text-muted-foreground">Comparativo de entradas e saídas</p>
+              <p className="text-xs text-muted-foreground">Lançamentos e obrigações reais, mês a mês</p>
             </div>
             <Badge variant="outline" className="text-[10px] border-primary/30 text-primary">
               {viewMode === "individual" ? "Cliente Ativo" : "Carteira Global"}
@@ -389,7 +379,6 @@ export function PainelPrincipal() {
         </div>
       </div>
 
-      {/* SE ESTIVER NO MODO INDIVIDUAL: WIDGETS EXCLUSIVOS DO CLIENTE */}
       {viewMode === "individual" && (
         <section className="grid gap-6 lg:grid-cols-3">
           {client.segment === "pessoal" ? (
@@ -440,15 +429,10 @@ export function PainelPrincipal() {
                   {segments[client.segment]?.label}
                 </Badge>
               </div>
-              <div className="space-y-2 text-xs">
-                <div className="flex justify-between py-1 border-b border-border/60">
-                  <span className="text-muted-foreground">Margem Operacional:</span>
-                  <strong className="text-emerald-600 num">38.5%</strong>
-                </div>
-                <div className="flex justify-between py-1">
-                  <span className="text-muted-foreground">Ponto de Equilíbrio:</span>
-                  <strong className="text-foreground num">R$ 18.200/mês</strong>
-                </div>
+              <div className="space-y-2 text-xs text-center py-2 text-muted-foreground">
+                Métricas de margem e ponto de equilíbrio exigem custo fixo/variável cadastrado — ainda não temos essa
+                separação nos dados. Assim que o Plano de Contas (DRE) tiver essa classificação, este card passa a
+                mostrar números reais em vez de ficar oculto.
               </div>
             </div>
           )}
@@ -479,7 +463,7 @@ export function PainelPrincipal() {
             <div className="grid grid-cols-2 gap-2 text-xs">
               <Link to="/conciliacao" className="w-full">
                 <Button size="sm" variant="outline" className="w-full justify-start text-xs h-9 gap-1.5">
-                  <Landmark className="size-3.5 text-primary" /> Conciliação ({pendingLines.length})
+                  <Landmark className="size-3.5 text-primary" /> Conciliação ({pendingReconciliation})
                 </Button>
               </Link>
               <Link to="/documentos" className="w-full">
@@ -502,7 +486,6 @@ export function PainelPrincipal() {
         </section>
       )}
 
-      {/* SE ESTIVER NO MODO CONSOLIDADO: TABELA DE TODOS OS CLIENTES */}
       {viewMode === "consolidado" && isMaster && (
         <div className="panel p-5 space-y-4">
           <div className="flex items-center justify-between border-b border-border pb-3">
