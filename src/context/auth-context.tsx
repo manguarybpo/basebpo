@@ -124,6 +124,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void refreshApproval();
   }, [refreshApproval]);
 
+  // Libera/bloqueia o acesso em tempo real assim que a conta mestre muda o status
+  useEffect(() => {
+    if (!uid) return;
+
+    const channel = supabase
+      .channel(`user-approval-${uid}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "user_approvals", filter: `user_id=eq.${uid}` },
+        (payload) => {
+          const next = (payload.new as { status?: ApprovalStatus } | null)?.status;
+          if (next) setApproval(next);
+          else void refreshApproval();
+        },
+      )
+      .subscribe();
+
+    // rede de segurança: revalida ao voltar para a aba
+    const onFocus = () => void refreshApproval();
+    window.addEventListener("focus", onFocus);
+
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      void supabase.removeChannel(channel);
+    };
+  }, [uid, refreshApproval]);
+
   return (
     <AuthContext.Provider
       value={{
