@@ -19,6 +19,7 @@ import {
   FileSignature,
   FileSpreadsheet,
   GaugeCircle,
+  History,
   KanbanSquare,
   Landmark,
   Layers,
@@ -96,7 +97,16 @@ export function AppShell({
   const { client, clients, setClientId, chosen, clearClient, segment } = useActiveClient();
   const { user, can } = useSession();
   const { theme, toggleTheme } = useTheme();
-  const { loading: authLoading, session, signOut, fullName, isMaster, user: authUser, role } = useAuth();
+  const {
+    loading: authLoading,
+    session,
+    signOut,
+    fullName,
+    isMaster,
+    user: authUser,
+    approval,
+    refreshApproval,
+  } = useAuth();
   const navigate = useNavigate();
 
   // TODOS OS MENUS INICIAM SEMPRE ABERTOS
@@ -150,7 +160,8 @@ export function AppShell({
   const allowed = !currentModule || can(currentModule);
 
   const userEmail = (authUser?.email || "").toLowerCase().trim();
-  const isBlockedOrPending = !isMaster && (role === ("pendente" as any) || role === ("bloqueado" as any));
+  const isBlocked = !isMaster && approval === "blocked";
+  const isPending = !isMaster && (approval === "pending" || approval === null);
 
   if (authLoading || !session) {
     return (
@@ -160,27 +171,53 @@ export function AppShell({
     );
   }
 
-  if (isBlockedOrPending) {
+  if (isBlocked || isPending) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-slate-950 px-4 text-center text-slate-100">
         <div className="mx-auto max-w-md space-y-6 rounded-2xl border border-slate-800 bg-slate-900 p-8 shadow-2xl">
-          <div className="mx-auto flex size-16 items-center justify-center rounded-2xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
-            <Clock className="size-8 animate-pulse" />
+          <div
+            className={`mx-auto flex size-16 items-center justify-center rounded-2xl border ${
+              isBlocked
+                ? "bg-red-500/10 text-red-400 border-red-500/20"
+                : "bg-amber-500/10 text-amber-400 border-amber-500/20"
+            }`}
+          >
+            <Clock className={`size-8 ${isBlocked ? "" : "animate-pulse"}`} />
           </div>
           <div className="space-y-2">
-            <h1 className="text-xl font-bold font-display text-white">Acesso Aguardando Liberação</h1>
+            <h1 className="text-xl font-bold font-display text-white">
+              {isBlocked ? "Conta Bloqueada" : "Acesso Aguardando Liberação"}
+            </h1>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Sua conta (<strong className="text-white font-mono">{userEmail}</strong>) foi registrada e aguarda
-              aprovação pelo Administrador Mestre.
+              {isBlocked ? (
+                <>
+                  O acesso da conta <strong className="text-white font-mono">{userEmail}</strong> foi bloqueado por um
+                  Administrador Mestre. Fale com o responsável para reativar.
+                </>
+              ) : (
+                <>
+                  Sua conta (<strong className="text-white font-mono">{userEmail}</strong>) foi registrada e aguarda
+                  aprovação pelo Administrador Mestre. Esta tela libera sozinha assim que a aprovação for feita.
+                </>
+              )}
             </p>
           </div>
-          <Button
-            variant="outline"
-            onClick={() => void signOut()}
-            className="w-full border-slate-800 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white gap-2 text-xs"
-          >
-            <LogOut className="size-4" /> Sair da Conta
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              onClick={() => void refreshApproval()}
+              className="flex-1 border-slate-800 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white text-xs"
+            >
+              Verificar agora
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => void signOut()}
+              className="flex-1 border-slate-800 bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white gap-2 text-xs"
+            >
+              <LogOut className="size-4" /> Sair
+            </Button>
+          </div>
         </div>
       </div>
     );
@@ -253,6 +290,13 @@ export function AppShell({
           to: "/permissoes",
           label: "Governança & Acessos",
           icon: SlidersHorizontal,
+          module: "permissoes",
+          adminOnly: true,
+        },
+        {
+          to: "/auditoria",
+          label: "Trilha de Auditoria",
+          icon: History,
           module: "permissoes",
           adminOnly: true,
         },

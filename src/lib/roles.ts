@@ -45,6 +45,7 @@ export const moduleByPath: Record<string, ModuleId> = {
   "/categorias": "categorias",
   "/centros-de-custo": "centros",
   "/permissoes": "permissoes",
+  "/auditoria": "permissoes",
 };
 
 export const allModules: ModuleId[] = [
