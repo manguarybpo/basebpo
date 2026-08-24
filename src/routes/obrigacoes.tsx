@@ -79,23 +79,27 @@ export type ObligationItem = {
   status: "pendente" | "aprovado" | "pago" | "atrasado";
   responsible: string;
   visibleToClient: boolean;
-  propertyName?: string;
-  docName?: string;
-  docUrl?: string;
-  code?: string;
-  paidByThirdParty?: {
-    isThirdParty: boolean;
-    payerName: string;
-  };
-  splitExpense?: {
-    isSplit: boolean;
-    myShare: number;
-    otherShare: number;
-    otherPayerName: string;
-    otherPayerPhone?: string;
-    mySharePaid: boolean;
-    otherSharePaid: boolean;
-  };
+  propertyName?: string | undefined;
+  docName?: string | undefined;
+  docUrl?: string | undefined;
+  code?: string | undefined;
+  paidByThirdParty?:
+    | {
+        isThirdParty: boolean;
+        payerName: string;
+      }
+    | undefined;
+  splitExpense?:
+    | {
+        isSplit: boolean;
+        myShare: number;
+        otherShare: number;
+        otherPayerName: string;
+        otherPayerPhone?: string | undefined;
+        mySharePaid: boolean;
+        otherSharePaid: boolean;
+      }
+    | undefined;
 };
 
 export function ObrigacoesPage() {

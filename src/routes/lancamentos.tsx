@@ -119,9 +119,9 @@ export type FinancialEntry = {
   amount: number;
   status: "pendente" | "recebido" | "pago" | "provisionado" | "atrasado";
   isReconciled: boolean;
-  reconciledAccount?: string;
-  attachment?: string;
-  installment?: string;
+  reconciledAccount?: string | undefined;
+  attachment?: string | undefined;
+  installment?: string | undefined;
 };
 
 export function LancamentosPage() {
@@ -716,7 +716,7 @@ export function LancamentosPage() {
                   type="file"
                   className="hidden"
                   onChange={(e) => {
-                    const f = e.target.files?.at(0);
+                    const f = e.target.files?.[0];
                     if (f) setAttachmentName(f.name);
                   }}
                 />
