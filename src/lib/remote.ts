@@ -249,8 +249,8 @@ export async function setUserApproval(
   const { error } = await supabase.rpc("set_user_approval", {
     _user_id: userId,
     _status: status,
-    _temp_expires_at: tempExpiresAt ?? null,
-    _temp_reason: tempReason ?? null,
+    _temp_expires_at: tempExpiresAt ?? undefined,
+    _temp_reason: tempReason ?? undefined,
   });
   if (error) throw error;
 }
