@@ -295,13 +295,13 @@ export type AuditLogRow = {
   valid_until: string | null;
 };
 
-export async function fetchAuditLogs(): Promise<AuditLogRow[]> {
+export async function fetchAuditLogs(limit = 500): Promise<AuditLogRow[]> {
   const { data, error } = await supabase
     .from("governance_audit_logs")
     .select("*")
     .order("created_at", { ascending: false })
-    .limit(200);
-  if (error) throw error;
+    .limit(limit);
+  if (error) throw friendlyRemoteError(error, "Não foi possível carregar a trilha de auditoria.");
   return (data ?? []) as AuditLogRow[];
 }
 
