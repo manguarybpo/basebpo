@@ -16,6 +16,7 @@ import {
   FolderSync,
   Landmark,
   Layers,
+  Loader2,
   Paperclip,
   Pencil,
   Plus,
@@ -44,6 +45,7 @@ import {
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { analisarDocumento } from "@/lib/documentos.functions";
 
 export const Route = createFileRoute("/documentos")({
   head: () => ({
@@ -63,15 +65,26 @@ export type AnalyzedDoc = {
   clientId: string;
   filename: string;
   emissor: string;
-  type: "nfse" | "nfe" | "boleto" | "guia" | "recibo" | "extrato";
+  type: string; // vem direto da IA (boleto, nf, guia, recibo, contrato, outro...)
   amount: number;
   due: string;
   competence: string;
   suggestedCategory: string;
-  confidence: number;
+  confidence: number; // 0-100
   summary: string;
   digitableLine?: string;
 };
+
+const MAX_FILE_BYTES = 15 * 1024 * 1024; // 15MB — acima disso a leitura por IA fica lenta/instável
+
+function fileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(new Error("Não foi possível ler o arquivo."));
+    reader.readAsDataURL(file);
+  });
+}
 
 export function DocumentosPage() {
   const { client } = useActiveClient();
@@ -111,6 +124,7 @@ export function DocumentosPage() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [processingLabel, setProcessingLabel] = useState("");
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState("todos");
 
@@ -121,50 +135,62 @@ export function DocumentosPage() {
   const [customDescription, setCustomDescription] = useState("");
   const [customCategory, setCustomCategory] = useState("");
 
-  // SIMULA EXTRAÇÃO POR IA AO ENVIAR ARQUIVO
-  const handleFilesUpload = (files: FileList | null) => {
+  // LEITURA REAL POR IA — chama o mesmo gateway de IA do Lovable que já está pronto no backend
+  const handleFilesUpload = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
+
+    const fileArray = Array.from(files);
     setIsProcessing(true);
 
-    setTimeout(() => {
-      const newExtracted: AnalyzedDoc[] = [];
+    const newExtracted: AnalyzedDoc[] = [];
+    const failures: string[] = [];
 
-      Array.from(files).forEach((file, idx) => {
-        const isPdf = file.name.toLowerCase().endsWith(".pdf");
-        const isXml = file.name.toLowerCase().endsWith(".xml");
-        const nameClean = file.name.replace(/\.[^/.]+$/, "");
+    for (let idx = 0; idx < fileArray.length; idx++) {
+      const file = fileArray[idx];
+      setProcessingLabel(`Lendo ${file.name} (${idx + 1}/${fileArray.length})...`);
+
+      if (file.size > MAX_FILE_BYTES) {
+        failures.push(`${file.name}: arquivo muito grande (máx. 15MB).`);
+        continue;
+      }
+
+      try {
+        const dataUrl = await fileToDataUrl(file);
+        const result = await analisarDocumento({
+          data: { name: file.name, mime: file.type || "application/octet-stream", dataUrl },
+        });
 
         newExtracted.push({
           id: `doc-${Date.now()}-${idx}`,
           clientId: client.id,
           filename: file.name,
-          emissor: nameClean.includes("BRK")
-            ? "BRK AMBIENTAL TOCANTINS S.A."
-            : nameClean.includes("Energisa")
-              ? "Energisa Tocantins Distribuidora"
-              : nameClean.includes("Aluguel")
-                ? "Aluguel Apartamento"
-                : `Emissor — ${nameClean}`,
-          type: isXml ? "nfe" : nameClean.toLowerCase().includes("guia") ? "guia" : "boleto",
-          amount: nameClean.includes("BRK") ? 263.97 : nameClean.includes("Energisa") ? 378.37 : 1250.0,
-          due: "2026-08-25",
-          competence: "08/2026",
-          suggestedCategory: nameClean.includes("BRK")
-            ? "Água & Esgoto"
-            : nameClean.includes("Energisa")
-              ? "Energia Elétrica"
-              : "Honorários & Fornecedores",
-          confidence: 98,
-          summary: `Documento ${file.name} extraído automaticamente com dados de vencimento e valor.`,
-          digitableLine: "34191.79001 01043.510047 91020.150008 5 98210000026397",
+          emissor: result.emissor || "Emissor não identificado",
+          type: result.tipo === "nf" ? "nfe" : result.tipo || "outro",
+          amount: result.valor || 0,
+          due: /^\d{4}-\d{2}-\d{2}$/.test(result.vencimento)
+            ? result.vencimento
+            : new Date().toISOString().slice(0, 10),
+          competence: result.competencia || "",
+          suggestedCategory: result.categoria || "Fornecedor",
+          confidence: Math.round((result.confianca || 0) * 100),
+          summary: result.resumo || "",
+          digitableLine: result.linhaDigitavel || undefined,
         });
-      });
+      } catch (err) {
+        failures.push(`${file.name}: ${err instanceof Error ? err.message : "falha na leitura pela IA"}`);
+      }
+    }
 
-      const updated = [...newExtracted, ...docs];
-      saveDocs(updated);
-      setIsProcessing(false);
-      toast.success(`${files.length} documento(s) processado(s) pelo Leitor IA!`);
-    }, 1000);
+    if (newExtracted.length > 0) {
+      saveDocs([...newExtracted, ...docs]);
+      toast.success(
+        `${newExtracted.length} documento(s) lido(s) pela IA${failures.length ? ` (${failures.length} falharam)` : ""}!`,
+      );
+    }
+    failures.forEach((msg) => toast.error(msg));
+
+    setIsProcessing(false);
+    setProcessingLabel("");
   };
 
   const openForwardModal = (d: AnalyzedDoc) => {
@@ -180,7 +206,6 @@ export function DocumentosPage() {
     if (!selectedDoc) return;
 
     if (targetModule === "lancamentos") {
-      // 1. GRAVA DIRETAMENTE EM LANÇAMENTOS FINANCEIROS
       try {
         const saved = localStorage.getItem(entriesKey);
         const currentEntries = saved ? JSON.parse(saved) : [];
@@ -202,9 +227,11 @@ export function DocumentosPage() {
 
         localStorage.setItem(entriesKey, JSON.stringify([newEntry, ...currentEntries]));
         toast.success(`Documento "${selectedDoc.filename}" vinculado aos Lançamentos com sucesso!`);
-      } catch {}
+      } catch {
+        toast.error("Não foi possível salvar o lançamento — tente novamente.");
+        return;
+      }
     } else if (targetModule === "obrigacao") {
-      // 2. GRAVA NA ABA DE OBRIGAÇÕES
       try {
         const saved = localStorage.getItem(obKey);
         const currentObs = saved ? JSON.parse(saved) : [];
@@ -214,7 +241,7 @@ export function DocumentosPage() {
           clientId: client.id,
           title: customDescription.trim() || selectedDoc.emissor,
           category: customCategory || selectedDoc.suggestedCategory,
-          competence: "08/2026",
+          competence: selectedDoc.competence || "08/2026",
           due: selectedDoc.due,
           amount: selectedDoc.amount,
           status: "pendente",
@@ -226,9 +253,11 @@ export function DocumentosPage() {
 
         localStorage.setItem(obKey, JSON.stringify([newOb, ...currentObs]));
         toast.success(`Documento "${selectedDoc.filename}" encaminhado para Obrigações!`);
-      } catch {}
+      } catch {
+        toast.error("Não foi possível salvar a obrigação — tente novamente.");
+        return;
+      }
     } else if (targetModule === "imovel") {
-      // 3. VINCULA A UM IMÓVEL CADASTRADO
       const prop = properties.find((p) => p.id === selectedPropId) || properties[0];
       if (!prop) {
         toast.error("Nenhum imóvel cadastrado. Cadastre um imóvel primeiro.");
@@ -250,12 +279,14 @@ export function DocumentosPage() {
       setProperties(updatedProps);
       try {
         localStorage.setItem(propsKey, JSON.stringify(updatedProps));
-      } catch {}
+      } catch {
+        toast.error("Não foi possível vincular ao imóvel — tente novamente.");
+        return;
+      }
 
       toast.success(`Documento vinculado ao imóvel "${prop.name}"!`);
     }
 
-    // REMOVE O DOCUMENTO PROCESSADO DO LEITOR IA PARA NÃO FICAR PENDENTE
     const remaining = docs.filter((d) => d.id !== selectedDoc.id);
     saveDocs(remaining);
     setSelectedDoc(null);
@@ -295,8 +326,10 @@ export function DocumentosPage() {
             size="sm"
             className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
             onClick={() => fileInputRef.current?.click()}
+            disabled={isProcessing}
           >
-            <Plus className="size-4 mr-1" /> Importar Novos Documentos
+            {isProcessing ? <Loader2 className="size-4 mr-1 animate-spin" /> : <Plus className="size-4 mr-1" />}
+            Importar Novos Documentos
           </Button>
           <input
             ref={fileInputRef}
@@ -304,7 +337,10 @@ export function DocumentosPage() {
             multiple
             accept=".pdf,.xml,.png,.jpg,.jpeg"
             className="hidden"
-            onChange={(e) => handleFilesUpload(e.target.files)}
+            onChange={(e) => {
+              void handleFilesUpload(e.target.files);
+              e.target.value = "";
+            }}
           />
         </div>
       }
@@ -312,16 +348,30 @@ export function DocumentosPage() {
       <div className="space-y-6">
         {/* DROPZONE DE IMPORTAÇÃO */}
         <div
-          onClick={() => fileInputRef.current?.click()}
-          className="panel p-8 border-2 border-dashed border-primary/40 bg-primary/5 hover:bg-primary/10 transition-all text-center cursor-pointer rounded-2xl space-y-2"
+          onClick={() => !isProcessing && fileInputRef.current?.click()}
+          className={`panel p-8 border-2 border-dashed transition-all text-center rounded-2xl space-y-2 ${
+            isProcessing
+              ? "border-primary/60 bg-primary/10 cursor-wait"
+              : "border-primary/40 bg-primary/5 hover:bg-primary/10 cursor-pointer"
+          }`}
         >
-          <UploadCloud className="mx-auto size-10 text-primary animate-bounce" />
-          <h3 className="font-bold text-sm text-foreground">
-            Arraste ou clique para importar PDFs, XMLs de Notas Fiscais ou Faturas
-          </h3>
-          <p className="text-xs text-muted-foreground">
-            O Leitor de IA extrai automaticamente o valor, vencimento, fornecedor e linha digitável.
-          </p>
+          {isProcessing ? (
+            <>
+              <Loader2 className="mx-auto size-10 text-primary animate-spin" />
+              <h3 className="font-bold text-sm text-foreground">{processingLabel || "Lendo documento com IA..."}</h3>
+              <p className="text-xs text-muted-foreground">Isso pode levar alguns segundos por arquivo.</p>
+            </>
+          ) : (
+            <>
+              <UploadCloud className="mx-auto size-10 text-primary animate-bounce" />
+              <h3 className="font-bold text-sm text-foreground">
+                Arraste ou clique para importar PDFs, XMLs de Notas Fiscais ou Faturas
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                O Leitor de IA extrai automaticamente o valor, vencimento, fornecedor e linha digitável.
+              </p>
+            </>
+          )}
         </div>
 
         {/* LISTA DE DOCUMENTOS EXTRAÍDOS AGUARDANDO VÍNCULO */}
@@ -381,6 +431,8 @@ export function DocumentosPage() {
                       </Badge>
                     </div>
 
+                    {doc.summary && <p className="text-[11px] text-muted-foreground leading-relaxed">{doc.summary}</p>}
+
                     <div className="flex items-baseline justify-between pt-1">
                       <div>
                         <span className="text-xs text-muted-foreground">Valor Extraído:</span>
@@ -390,6 +442,25 @@ export function DocumentosPage() {
                         <span className="text-xs text-muted-foreground">Vencimento:</span>
                         <p className="text-xs font-bold text-foreground">{dateBR(doc.due)}</p>
                       </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 pt-0.5">
+                      <span className="text-[10px] text-muted-foreground">Confiança da IA:</span>
+                      <Badge
+                        variant="outline"
+                        className={`text-[9px] px-1.5 py-0 ${
+                          doc.confidence >= 80
+                            ? "border-emerald-500/30 text-emerald-600"
+                            : doc.confidence >= 50
+                              ? "border-amber-500/30 text-amber-600"
+                              : "border-destructive/30 text-destructive"
+                        }`}
+                      >
+                        {doc.confidence}%
+                      </Badge>
+                      {doc.confidence < 50 && (
+                        <span className="text-[10px] text-amber-600">confira os dados antes de vincular</span>
+                      )}
                     </div>
                   </div>
 
