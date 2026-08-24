@@ -6,13 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { useActiveClient } from "@/context/client-context";
 import { useAuth } from "@/context/auth-context";
-import {
-  fetchAccessPairs,
-  fetchUsersWithRoles,
-  grantAccess,
-  revokeAccess,
-  type AccessUser,
-} from "@/lib/remote";
+import { fetchAccessPairs, fetchUsersWithRoles, grantAccess, revokeAccess, type AccessUser } from "@/lib/remote";
 import { roleLabel, type Role } from "@/lib/roles";
 
 export function ClientAccessPanel() {
@@ -45,9 +39,7 @@ export function ClientAccessPanel() {
 
   const list = useMemo(() => {
     const term = q.trim().toLowerCase();
-    return users.filter(
-      (u) => !term || u.name.toLowerCase().includes(term) || u.email.toLowerCase().includes(term),
-    );
+    return users.filter((u) => !term || u.name.toLowerCase().includes(term) || u.email.toLowerCase().includes(term));
   }, [users, q]);
 
   const toggle = async (userId: string, clientId: string, next: boolean) => {
@@ -91,8 +83,8 @@ export function ClientAccessPanel() {
     <div className="space-y-4">
       <div className="panel flex flex-wrap items-center gap-3 p-4 text-sm text-muted-foreground">
         <ShieldCheck className="size-4 text-primary" />
-        Autorize ou remova o acesso de cada usuário a cada cliente. Apenas um Super Administrador pode alterar
-        estas permissões.
+        Autorize ou remova o acesso de cada usuário a cada cliente. Apenas um Super Administrador pode alterar estas
+        permissões.
       </div>
 
       <div className="max-w-sm">
