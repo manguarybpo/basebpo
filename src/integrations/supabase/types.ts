@@ -399,6 +399,39 @@ export type Database = {
           },
         ]
       }
+      governance_audit_logs: {
+        Row: {
+          action: string
+          actor_email: string
+          created_at: string
+          details: string
+          id: string
+          justification: string | null
+          target_email: string
+          valid_until: string | null
+        }
+        Insert: {
+          action: string
+          actor_email: string
+          created_at?: string
+          details?: string
+          id?: string
+          justification?: string | null
+          target_email: string
+          valid_until?: string | null
+        }
+        Update: {
+          action?: string
+          actor_email?: string
+          created_at?: string
+          details?: string
+          id?: string
+          justification?: string | null
+          target_email?: string
+          valid_until?: string | null
+        }
+        Relationships: []
+      }
       obligations: {
         Row: {
           amount: number
@@ -606,6 +639,8 @@ export type Database = {
           approved_by: string | null
           created_at: string
           status: string
+          temp_expires_at: string | null
+          temp_reason: string | null
           updated_at: string
           user_id: string
         }
@@ -614,6 +649,8 @@ export type Database = {
           approved_by?: string | null
           created_at?: string
           status?: string
+          temp_expires_at?: string | null
+          temp_reason?: string | null
           updated_at?: string
           user_id: string
         }
@@ -622,6 +659,8 @@ export type Database = {
           approved_by?: string | null
           created_at?: string
           status?: string
+          temp_expires_at?: string | null
+          temp_reason?: string | null
           updated_at?: string
           user_id?: string
         }
@@ -666,6 +705,35 @@ export type Database = {
       }
       is_approved: { Args: { _user_id: string }; Returns: boolean }
       is_master: { Args: never; Returns: boolean }
+      list_governance_users: {
+        Args: never
+        Returns: {
+          email: string
+          full_name: string
+          is_master: boolean
+          role: Database["public"]["Enums"]["app_role"]
+          status: string
+          temp_expires_at: string
+          temp_reason: string
+          user_id: string
+        }[]
+      }
+      set_user_approval: {
+        Args: {
+          _status: string
+          _temp_expires_at?: string
+          _temp_reason?: string
+          _user_id: string
+        }
+        Returns: undefined
+      }
+      set_user_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: undefined
+      }
     }
     Enums: {
       app_role: "admin" | "bpo" | "cliente"

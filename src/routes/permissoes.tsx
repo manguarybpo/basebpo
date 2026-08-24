@@ -63,8 +63,8 @@ type UiUser = {
   role: Role;
   status: "ativo" | "pendente" | "bloqueado";
   isMaster: boolean;
-  tempExpiresAt?: string;
-  tempReason?: string;
+  tempExpiresAt?: string | undefined;
+  tempReason?: string | undefined;
 };
 
 function toUiUser(row: GovernanceUserRow): UiUser {
@@ -87,8 +87,8 @@ export type AuditLogEntry = {
   action: string;
   actor: string;
   details: string;
-  justification?: string;
-  validUntil?: string;
+  justification?: string | undefined;
+  validUntil?: string | undefined;
 };
 
 export type AccessRequestPackage = {

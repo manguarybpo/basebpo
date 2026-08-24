@@ -20,7 +20,7 @@ export type NoticeHistoryItem = {
   due: string;
   sentAt: string;
   status: "Entregue" | "Enviado" | "Bloqueado por Opt-out";
-  docUrl?: string;
+  docUrl?: string | undefined;
 };
 
 export const DEFAULT_TEMPLATE = 
@@ -42,11 +42,11 @@ export function renderNoticeTemplate(
     title: string;
     amount: number;
     due: string;
-    category?: string;
-    status?: string;
-    propertyName?: string;
-    code?: string;
-    docUrl?: string;
+    category?: string | undefined;
+    status?: string | undefined;
+    propertyName?: string | undefined;
+    code?: string | undefined;
+    docUrl?: string | undefined;
   }
 ): string {
   const {
@@ -92,12 +92,12 @@ export function openWhatsApp(payload: {
   title: string;
   amount: number;
   due: string;
-  category?: string;
-  status?: string;
-  phone?: string;
-  propertyName?: string;
-  code?: string;
-  docUrl?: string;
+  category?: string | undefined;
+  status?: string | undefined;
+  phone?: string | undefined;
+  propertyName?: string | undefined;
+  code?: string | undefined;
+  docUrl?: string | undefined;
 }) {
   const text = renderNoticeTemplate(DEFAULT_TEMPLATE, payload);
   const cleanPhone = payload.phone?.replace(/\D/g, "");

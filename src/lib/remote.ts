@@ -246,12 +246,13 @@ export async function setUserApproval(
   tempExpiresAt?: string,
   tempReason?: string,
 ): Promise<void> {
-  const { error } = await supabase.rpc("set_user_approval", {
+  const args: { _user_id: string; _status: string; _temp_expires_at?: string; _temp_reason?: string } = {
     _user_id: userId,
     _status: status,
-    _temp_expires_at: tempExpiresAt ?? null,
-    _temp_reason: tempReason ?? null,
-  });
+  };
+  if (tempExpiresAt) args._temp_expires_at = tempExpiresAt;
+  if (tempReason) args._temp_reason = tempReason;
+  const { error } = await supabase.rpc("set_user_approval", args);
   if (error) throw error;
 }
 
