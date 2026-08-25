@@ -41,11 +41,27 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useActiveClient } from "@/context/client-context";
+import { useAuth } from "@/context/auth-context";
 import { brl, dateBR, maskCurrency } from "@/lib/format";
 import { FileDropzone, type DroppedFile } from "@/components/FileDropzone";
+import type { FinancialEntry } from "@/routes/lancamentos";
+import {
+  deleteBankAccount,
+  fetchBankAccounts,
+  fetchFinancialEntries,
+  insertBankAccount,
+  updateBankAccount,
+  updateFinancialEntry,
+} from "@/lib/remote";
 
 export const Route = createFileRoute("/conciliacao")({
   head: () => ({
@@ -73,64 +89,29 @@ export type ClientBankAccount = {
 
 export function ConciliacaoPage() {
   const { client } = useActiveClient();
-  const accountsKey = `agrobpo:accounts:${client.id}`;
-  const entriesKey = `agrobpo:entries:${client.id}`;
+  const { user: authUser } = useAuth();
 
-  const [clientAccounts, setClientAccounts] = useState<ClientBankAccount[]>(() => {
-    if (typeof window === "undefined") return [];
-    try {
-      const saved = localStorage.getItem(accountsKey);
-      return saved
-        ? JSON.parse(saved)
-        : [
-            {
-              id: "acc-nubank",
-              clientId: client.id,
-              bankName: "Nubank (NuConta)",
-              type: "corrente",
-              code: "260",
-              agency: "0001",
-              account: "1234567-8",
-              initialBalance: 0,
-            },
-          ];
-    } catch {
-      return [];
-    }
-  });
-
-  const [entries, setEntries] = useState<any[]>(() => {
-    if (typeof window === "undefined") return [];
-    try {
-      const saved = localStorage.getItem(entriesKey);
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [clientAccounts, setClientAccounts] = useState<ClientBankAccount[]>([]);
+  const [entries, setEntries] = useState<FinancialEntry[]>([]);
 
   useEffect(() => {
-    try {
-      const savedAcc = localStorage.getItem(accountsKey);
-      if (savedAcc) setClientAccounts(JSON.parse(savedAcc));
-      const savedEnt = localStorage.getItem(entriesKey);
-      if (savedEnt) setEntries(JSON.parse(savedEnt));
-    } catch {}
-  }, [client.id, accountsKey, entriesKey]);
-
-  const saveAccounts = (newAccs: ClientBankAccount[]) => {
-    setClientAccounts(newAccs);
-    try {
-      localStorage.setItem(accountsKey, JSON.stringify(newAccs));
-    } catch {}
-  };
-
-  const saveEntries = (newEntries: any[]) => {
-    setEntries(newEntries);
-    try {
-      localStorage.setItem(entriesKey, JSON.stringify(newEntries));
-    } catch {}
-  };
+    if (!authUser) {
+      setClientAccounts([]);
+      setEntries([]);
+      return;
+    }
+    let active = true;
+    void Promise.all([fetchBankAccounts(client.id), fetchFinancialEntries(client.id)])
+      .then(([accs, ents]) => {
+        if (!active) return;
+        setClientAccounts(accs);
+        setEntries(ents);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [authUser?.id, client.id]);
 
   // Modais de Contas Bancárias
   const [accountModalOpen, setAccountModalOpen] = useState(false);
@@ -146,13 +127,15 @@ export function ConciliacaoPage() {
   const [activeAccountTab, setActiveAccountTab] = useState<string>("all");
 
   // Modal de Conciliação / Baixa em Conta Selecionada
-  const [reconcileTarget, setReconcileTarget] = useState<any | null>(null);
+  const [reconcileTarget, setReconcileTarget] = useState<FinancialEntry | null>(null);
   const [selectedAccountId, setSelectedAccountId] = useState<string>("");
-  const [settlementDate, setSettlementDate] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [settlementDate, setSettlementDate] = useState<string>(
+    new Date().toISOString().slice(0, 10),
+  );
   const [receiptFiles, setReceiptFiles] = useState<DroppedFile[]>([]);
 
   // 1. SALVAR / EDITAR CONTA BANCÁRIA
-  const handleSaveAccount = () => {
+  const handleSaveAccount = async () => {
     if (!bName.trim()) {
       toast.error("Informe o nome do banco.");
       return;
@@ -161,34 +144,50 @@ export function ConciliacaoPage() {
     const initBal = Number(bBalance.replace(/\D/g, "")) / 100 || Number(bBalance) || 0;
 
     if (editingAccount) {
-      const updated = clientAccounts.map((a) =>
-        a.id === editingAccount.id
-          ? {
-              ...a,
-              bankName: bName.trim(),
-              type: bType,
-              agency: bAgency.trim() || "0001",
-              account: bAccount.trim() || "00000-0",
-              initialBalance: initBal,
-            }
-          : a,
-      );
-      saveAccounts(updated);
-      toast.success("Conta bancária atualizada com sucesso!");
-      setEditingAccount(null);
-    } else {
-      const newAcc: ClientBankAccount = {
-        id: `acc-${Date.now()}`,
-        clientId: client.id,
-        bankName: bName.trim(),
+      const patch = {
+        bank_name: bName.trim(),
         type: bType,
-        code: "000",
         agency: bAgency.trim() || "0001",
         account: bAccount.trim() || "00000-0",
-        initialBalance: initBal,
+        initial_balance: initBal,
       };
-      saveAccounts([...clientAccounts, newAcc]);
-      toast.success(`Conta "${newAcc.bankName}" cadastrada com sucesso!`);
+      setClientAccounts((prev) =>
+        prev.map((a) =>
+          a.id === editingAccount.id
+            ? {
+                ...a,
+                bankName: patch.bank_name,
+                type: bType,
+                agency: patch.agency,
+                account: patch.account,
+                initialBalance: initBal,
+              }
+            : a,
+        ),
+      );
+      try {
+        await updateBankAccount(editingAccount.id, patch);
+        toast.success("Conta bancária atualizada com sucesso!");
+      } catch {
+        toast.error("Erro ao atualizar conta bancária.");
+      }
+      setEditingAccount(null);
+    } else {
+      try {
+        const newAcc = await insertBankAccount({
+          clientId: client.id,
+          bankName: bName.trim(),
+          type: bType,
+          code: "000",
+          agency: bAgency.trim() || "0001",
+          account: bAccount.trim() || "00000-0",
+          initialBalance: initBal,
+        });
+        setClientAccounts((prev) => [...prev, newAcc]);
+        toast.success(`Conta "${newAcc.bankName}" cadastrada com sucesso!`);
+      } catch {
+        toast.error("Erro ao cadastrar conta bancária.");
+      }
     }
 
     setBName("");
@@ -209,20 +208,20 @@ export function ConciliacaoPage() {
   };
 
   const handleDeleteAccount = (id: string) => {
-    const updated = clientAccounts.filter((a) => a.id !== id);
-    saveAccounts(updated);
+    setClientAccounts((prev) => prev.filter((a) => a.id !== id));
     if (activeAccountTab === id) setActiveAccountTab("all");
+    deleteBankAccount(id).catch(() => toast.error("Erro ao remover conta bancária."));
     toast.success("Conta bancária removida!");
   };
 
   // 2. ATRIBUIR/REATRIBUIR A CONTA DE ORIGEM DE UM LANÇAMENTO (usada pelo filtro em abas)
   const handleAssignAccount = (entryId: string, accountId: string) => {
-    const updated = entries.map((e) => (e.id === entryId ? { ...e, accountId } : e));
-    saveEntries(updated);
+    setEntries((prev) => prev.map((e) => (e.id === entryId ? { ...e, accountId } : e)));
+    updateFinancialEntry(entryId, { account_id: accountId }).catch(() => undefined);
   };
 
   // 3. ABRIR MODAL PARA CONCILIAR NA CONTA ESCOLHIDA
-  const openReconcileModal = (entry: any) => {
+  const openReconcileModal = (entry: FinancialEntry) => {
     setReconcileTarget(entry);
     setSelectedAccountId(entry.accountId || clientAccounts[0]?.id || "");
     setSettlementDate(entry.due || new Date().toISOString().slice(0, 10));
@@ -230,36 +229,60 @@ export function ConciliacaoPage() {
   };
 
   // 4. CONFIRMAR CONCILIAÇÃO
-  const handleConfirmReconcile = () => {
+  const handleConfirmReconcile = async () => {
     if (!reconcileTarget) return;
 
     const accountObj = clientAccounts.find((a) => a.id === selectedAccountId) || clientAccounts[0];
     const targetAccountName = accountObj?.bankName || "Conta Corrente";
+    const newStatus: FinancialEntry["status"] =
+      reconcileTarget.type === "receber" ? "recebido" : "pago";
+    const receiptNames = receiptFiles.map((f) => f.name);
 
-    const updated = entries.map((e) =>
-      e.id === reconcileTarget.id
-        ? {
-            ...e,
-            isReconciled: true,
-            status: e.type === "receber" ? "recebido" : "pago",
-            reconciledAccount: targetAccountName,
-            reconciledDate: settlementDate,
-            accountId: accountObj?.id,
-            receipts: receiptFiles.map((f) => f.name),
-          }
-        : e,
+    setEntries((prev) =>
+      prev.map((e) =>
+        e.id === reconcileTarget.id
+          ? {
+              ...e,
+              isReconciled: true,
+              status: newStatus,
+              reconciledAccount: targetAccountName,
+              reconciledDate: settlementDate,
+              accountId: accountObj?.id,
+              receipts: receiptNames,
+            }
+          : e,
+      ),
     );
 
-    saveEntries(updated);
-    toast.success(`Lançamento "${reconcileTarget.description}" concilidado na conta ${targetAccountName}!`);
+    try {
+      await updateFinancialEntry(reconcileTarget.id, {
+        is_reconciled: true,
+        status: newStatus,
+        reconciled_account: targetAccountName,
+        reconciled_date: settlementDate,
+        account_id: accountObj?.id ?? null,
+        receipts: receiptNames,
+      });
+      toast.success(
+        `Lançamento "${reconcileTarget.description}" concilidado na conta ${targetAccountName}!`,
+      );
+    } catch {
+      toast.error("Erro ao conciliar lançamento.");
+    }
     setReconcileTarget(null);
     setReceiptFiles([]);
   };
 
   // 5. DESFAZER CONCILIAÇÃO
   const handleUndoReconcile = (id: string) => {
-    const updated = entries.map((e) => (e.id === id ? { ...e, isReconciled: false, reconciledAccount: undefined } : e));
-    saveEntries(updated);
+    setEntries((prev) =>
+      prev.map((e) =>
+        e.id === id ? { ...e, isReconciled: false, reconciledAccount: undefined } : e,
+      ),
+    );
+    updateFinancialEntry(id, { is_reconciled: false, reconciled_account: null }).catch(
+      () => undefined,
+    );
     toast.success("Conciliação desfeita!");
   };
 
@@ -307,7 +330,9 @@ export function ConciliacaoPage() {
               <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
                 <Landmark className="size-4 text-primary" /> Contas Bancárias de {client.name}
               </h3>
-              <p className="text-xs text-muted-foreground">Adicione, edite ou exclua as contas e bancos do cliente</p>
+              <p className="text-xs text-muted-foreground">
+                Adicione, edite ou exclua as contas e bancos do cliente
+              </p>
             </div>
             <Badge variant="outline" className="text-xs">
               {clientAccounts.length} contas ativas
@@ -339,7 +364,8 @@ export function ConciliacaoPage() {
 
                 <div className="pt-2 border-t border-border/60 flex items-center justify-between text-xs">
                   <span className="text-muted-foreground">
-                    Saldo Base: <strong className="text-foreground">{brl(acc.initialBalance || 0)}</strong>
+                    Saldo Base:{" "}
+                    <strong className="text-foreground">{brl(acc.initialBalance || 0)}</strong>
                   </span>
                   <div className="flex items-center gap-1">
                     <Button
@@ -393,7 +419,8 @@ export function ConciliacaoPage() {
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
             <div>
               <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <Receipt className="size-4 text-emerald-500" /> Lançamentos Prontos para Conciliar ({entries.length})
+                <Receipt className="size-4 text-emerald-500" /> Lançamentos Prontos para Conciliar (
+                {entries.length})
               </h3>
               <p className="text-xs text-muted-foreground">
                 Clique em "Conciliar" para escolher em qual banco a transação ocorreu
@@ -438,10 +465,14 @@ export function ConciliacaoPage() {
                         </Badge>
                         {entry.isReconciled ? (
                           <Badge className="bg-emerald-500/15 text-emerald-600 border border-emerald-500/30 text-[9px] gap-1 font-bold">
-                            <CheckCircle2 className="size-2.5" /> Conciliado em: {entry.reconciledAccount || "Conta"}
+                            <CheckCircle2 className="size-2.5" /> Conciliado em:{" "}
+                            {entry.reconciledAccount || "Conta"}
                           </Badge>
                         ) : (
-                          <Badge variant="outline" className="text-amber-600 border-amber-500/30 text-[9px] font-bold">
+                          <Badge
+                            variant="outline"
+                            className="text-amber-600 border-amber-500/30 text-[9px] font-bold"
+                          >
                             Pendente de Conciliação
                           </Badge>
                         )}
@@ -454,7 +485,7 @@ export function ConciliacaoPage() {
                     <div className="flex items-center gap-3">
                       {!entry.isReconciled && clientAccounts.length > 0 && (
                         <Select
-                          value={entry.accountId || clientAccounts[0]?.id}
+                          value={entry.accountId || clientAccounts[0]?.id || ""}
                           onValueChange={(v) => handleAssignAccount(entry.id, v)}
                         >
                           <SelectTrigger className="h-7 w-36 text-[11px]">
@@ -470,7 +501,9 @@ export function ConciliacaoPage() {
                         </Select>
                       )}
 
-                      <span className={`num font-bold text-sm ${isIncome ? "text-emerald-600" : "text-destructive"}`}>
+                      <span
+                        className={`num font-bold text-sm ${isIncome ? "text-emerald-600" : "text-destructive"}`}
+                      >
                         {isIncome ? `+ ${brl(entry.amount)}` : `- ${brl(entry.amount)}`}
                       </span>
 
@@ -511,7 +544,8 @@ export function ConciliacaoPage() {
             <DialogDescription>
               Selecione em qual conta bancária{" "}
               <strong>
-                {reconcileTarget?.description} ({reconcileTarget ? brl(reconcileTarget.amount) : ""})
+                {reconcileTarget?.description} ({reconcileTarget ? brl(reconcileTarget.amount) : ""}
+                )
               </strong>{" "}
               foi {reconcileTarget?.type === "receber" ? "recebido" : "pago"}.
             </DialogDescription>
@@ -536,7 +570,11 @@ export function ConciliacaoPage() {
 
             <div className="space-y-1">
               <Label>Data da Efetivação / Extrato</Label>
-              <Input type="date" value={settlementDate} onChange={(e) => setSettlementDate(e.target.value)} />
+              <Input
+                type="date"
+                value={settlementDate}
+                onChange={(e) => setSettlementDate(e.target.value)}
+              />
             </div>
 
             <div className="space-y-1">
@@ -544,15 +582,18 @@ export function ConciliacaoPage() {
               <FileDropzone
                 files={receiptFiles}
                 onFilesAdded={(newFiles) =>
-                  setReceiptFiles((prev) => [...prev, ...newFiles.map((f) => ({ name: f.name, size: f.size }))])
+                  setReceiptFiles((prev) => [
+                    ...prev,
+                    ...newFiles.map((f) => ({ name: f.name, size: f.size })),
+                  ])
                 }
                 onRemove={(name) => setReceiptFiles((prev) => prev.filter((f) => f.name !== name))}
               />
             </div>
 
             <div className="rounded-lg border border-border bg-secondary/30 p-3 text-muted-foreground leading-relaxed">
-              Ao confirmar, o lançamento será marcado como <strong>CONCILIADO</strong> e computará como liquidado no
-              extrato desta conta bancária.
+              Ao confirmar, o lançamento será marcado como <strong>CONCILIADO</strong> e computará
+              como liquidado no extrato desta conta bancária.
             </div>
           </div>
 
@@ -574,7 +615,9 @@ export function ConciliacaoPage() {
       <Dialog open={accountModalOpen} onOpenChange={setAccountModalOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>{editingAccount ? "Editar Conta Bancária" : "Nova Conta Bancária"}</DialogTitle>
+            <DialogTitle>
+              {editingAccount ? "Editar Conta Bancária" : "Nova Conta Bancária"}
+            </DialogTitle>
             <DialogDescription>Cadastre as contas financeiras de {client.name}.</DialogDescription>
           </DialogHeader>
 
@@ -616,11 +659,19 @@ export function ConciliacaoPage() {
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
                 <Label>Agência</Label>
-                <Input placeholder="0001" value={bAgency} onChange={(e) => setBAgency(e.target.value)} />
+                <Input
+                  placeholder="0001"
+                  value={bAgency}
+                  onChange={(e) => setBAgency(e.target.value)}
+                />
               </div>
               <div className="space-y-1">
                 <Label>Número da Conta</Label>
-                <Input placeholder="123456-7" value={bAccount} onChange={(e) => setBAccount(e.target.value)} />
+                <Input
+                  placeholder="123456-7"
+                  value={bAccount}
+                  onChange={(e) => setBAccount(e.target.value)}
+                />
               </div>
             </div>
           </div>
@@ -629,7 +680,10 @@ export function ConciliacaoPage() {
             <Button variant="outline" onClick={() => setAccountModalOpen(false)}>
               Cancelar
             </Button>
-            <Button onClick={handleSaveAccount} className="bg-primary text-primary-foreground font-bold">
+            <Button
+              onClick={handleSaveAccount}
+              className="bg-primary text-primary-foreground font-bold"
+            >
               Salvar Conta
             </Button>
           </DialogFooter>

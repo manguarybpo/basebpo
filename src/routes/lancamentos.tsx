@@ -40,7 +40,13 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -48,7 +54,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useActiveClient } from "@/context/client-context";
+import { useAuth } from "@/context/auth-context";
 import { brl, dateBR, maskCurrency, maskDate } from "@/lib/format";
+import {
+  deleteFinancialEntry,
+  fetchFinancialEntries,
+  insertFinancialEntry,
+  updateFinancialEntry,
+} from "@/lib/remote";
 
 // FUNÇÃO MATEMÁTICA 100% SEGURA PARA ADICIONAR MESES
 function addMonthsToDateStr(dateStr: string, monthsToAdd: number): string {
@@ -120,44 +133,34 @@ export type FinancialEntry = {
   status: "pendente" | "recebido" | "pago" | "provisionado" | "atrasado";
   isReconciled: boolean;
   reconciledAccount?: string | undefined;
+  reconciledDate?: string | undefined;
+  accountId?: string | undefined;
+  receipts?: string[] | undefined;
   attachment?: string | undefined;
   installment?: string | undefined;
 };
 
 export function LancamentosPage() {
   const { client } = useActiveClient();
-  const storageKey = "agrobpo:entries:" + client.id;
+  const { user: authUser } = useAuth();
 
   const [entries, setEntries] = useState<FinancialEntry[]>([]);
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        const parsed: FinancialEntry[] = JSON.parse(saved);
-        let provCount = 1;
-        const repaired = parsed.map((e) => {
-          if (!e.due || typeof e.due !== "string" || e.due.indexOf("NaN") !== -1 || e.due.indexOf(",") !== -1) {
-            const fixedDate = addMonthsToDateStr("2026-08-16", provCount);
-            provCount++;
-            return { ...e, due: fixedDate };
-          }
-          return e;
-        });
-        setEntries(repaired);
-        localStorage.setItem(storageKey, JSON.stringify(repaired));
-      }
-    } catch {
+    if (!authUser) {
       setEntries([]);
+      return;
     }
-  }, [client.id, storageKey]);
-
-  const saveEntries = (newEntries: FinancialEntry[]) => {
-    setEntries(newEntries);
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(newEntries));
-    } catch {}
-  };
+    let active = true;
+    void fetchFinancialEntries(client.id)
+      .then((rows) => {
+        if (active) setEntries(rows);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [authUser?.id, client.id]);
 
   const [filterType, setFilterType] = useState<
     "todos" | "recebidos_pagos" | "provisionados" | "pendentes" | "pagar" | "receber"
@@ -187,20 +190,21 @@ export function LancamentosPage() {
   const [installmentCount, setInstallmentCount] = useState<number>(6);
 
   const handleQuickChangeStatus = (id: string, newStatus: FinancialEntry["status"]) => {
-    const updated = entries.map((e) => (e.id === id ? { ...e, status: newStatus } : e));
-    saveEntries(updated);
+    setEntries((prev) => prev.map((e) => (e.id === id ? { ...e, status: newStatus } : e)));
+    updateFinancialEntry(id, { status: newStatus }).catch(() =>
+      toast.error("Erro ao atualizar status."),
+    );
     toast.success("Status atualizado!");
   };
 
-  const handleConfirmQuickProvision = () => {
+  const handleConfirmQuickProvision = async () => {
     if (!provisionTarget) return;
     const baseDueDate = provisionTarget.due || "2026-08-16";
-    const generated: FinancialEntry[] = [];
+    const toInsert: Omit<FinancialEntry, "id">[] = [];
 
     for (let i = 1; i <= quickMonths; i++) {
       const nextDueDate = addMonthsToDateStr(baseDueDate, i);
-      generated.push({
-        id: "ent-prov-" + Date.now() + "-" + i,
+      toInsert.push({
         clientId: client.id,
         type: provisionTarget.type,
         description: provisionTarget.description,
@@ -215,8 +219,13 @@ export function LancamentosPage() {
       });
     }
 
-    saveEntries([...entries, ...generated]);
-    toast.success(String(quickMonths) + " meses provisionados com sucesso!");
+    try {
+      const inserted = await Promise.all(toInsert.map((e) => insertFinancialEntry(e)));
+      setEntries((prev) => [...prev, ...inserted]);
+      toast.success(String(quickMonths) + " meses provisionados com sucesso!");
+    } catch {
+      toast.error("Erro ao provisionar lançamentos.");
+    }
     setProvisionTarget(null);
   };
 
@@ -244,30 +253,33 @@ export function LancamentosPage() {
     }
 
     if (editingEntry) {
-      const updated = entries.map((e) =>
-        e.id === editingEntry.id
-          ? {
-              ...e,
-              description: desc.trim(),
-              counterparty: counterparty.trim() || client.name,
-              category,
-              type,
-              amount: finalAmount,
-              due: baseDueDate,
-              status: entryStatus,
-              attachment: attachmentName || e.attachment,
-            }
-          : e,
+      const patch = {
+        description: desc.trim(),
+        counterparty: counterparty.trim() || client.name,
+        category,
+        type,
+        amount: finalAmount,
+        due: baseDueDate,
+        status: entryStatus,
+        attachment: attachmentName || editingEntry.attachment || null,
+      };
+      setEntries((prev) =>
+        prev.map((e) =>
+          e.id === editingEntry.id
+            ? { ...e, ...patch, attachment: patch.attachment ?? undefined }
+            : e,
+        ),
       );
-      saveEntries(updated);
+      updateFinancialEntry(editingEntry.id, patch).catch(() =>
+        toast.error("Erro ao atualizar lançamento."),
+      );
       toast.success("Lançamento atualizado!");
       setEditingEntry(null);
     } else {
-      const newItems: FinancialEntry[] = [];
+      const newItems: Omit<FinancialEntry, "id">[] = [];
 
       if (provisionType === "unico") {
         newItems.push({
-          id: "ent-" + Date.now(),
           clientId: client.id,
           type,
           description: desc.trim(),
@@ -284,7 +296,6 @@ export function LancamentosPage() {
         for (let i = 0; i < installmentCount; i++) {
           const nextDueDate = addMonthsToDateStr(baseDueDate, i);
           newItems.push({
-            id: "ent-" + Date.now() + "-" + i,
             clientId: client.id,
             type,
             description: desc.trim(),
@@ -303,7 +314,6 @@ export function LancamentosPage() {
         for (let i = 1; i <= installmentCount; i++) {
           const nextDueDate = addMonthsToDateStr(baseDueDate, i - 1);
           newItems.push({
-            id: "ent-" + Date.now() + "-" + i,
             clientId: client.id,
             type,
             description: desc.trim() + " (Parcela " + i + "/" + installmentCount + ")",
@@ -319,8 +329,12 @@ export function LancamentosPage() {
         }
       }
 
-      saveEntries([...entries, ...newItems]);
-      toast.success("Lançamento cadastrado com sucesso!");
+      void Promise.all(newItems.map((e) => insertFinancialEntry(e)))
+        .then((inserted) => {
+          setEntries((prev) => [...prev, ...inserted]);
+          toast.success("Lançamento cadastrado com sucesso!");
+        })
+        .catch(() => toast.error("Erro ao cadastrar lançamento."));
       setModalOpen(false);
     }
 
@@ -344,8 +358,8 @@ export function LancamentosPage() {
   };
 
   const handleDeleteEntry = (id: string) => {
-    const updated = entries.filter((e) => e.id !== id);
-    saveEntries(updated);
+    setEntries((prev) => prev.filter((e) => e.id !== id));
+    deleteFinancialEntry(id).catch(() => toast.error("Erro ao excluir lançamento."));
     toast.success("Lançamento excluído!");
   };
 
@@ -397,7 +411,9 @@ export function LancamentosPage() {
               size="sm"
               variant={filterType === "recebidos_pagos" ? "default" : "outline"}
               onClick={() => setFilterType("recebidos_pagos")}
-              className={filterType === "recebidos_pagos" ? "bg-emerald-600 text-white font-bold" : ""}
+              className={
+                filterType === "recebidos_pagos" ? "bg-emerald-600 text-white font-bold" : ""
+              }
             >
               <CheckCircle2 className="size-3.5 mr-1" /> Recebidos / Pagos (
               {entries.filter((e) => e.status === "recebido" || e.status === "pago").length})
@@ -438,7 +454,9 @@ export function LancamentosPage() {
           {filtered.length === 0 ? (
             <div className="p-12 text-center text-sm text-muted-foreground space-y-3">
               <Receipt className="mx-auto size-9 text-muted-foreground/40" />
-              <p className="font-semibold text-foreground">Nenhum lançamento registrado neste filtro.</p>
+              <p className="font-semibold text-foreground">
+                Nenhum lançamento registrado neste filtro.
+              </p>
               <Button size="sm" onClick={() => setModalOpen(true)}>
                 <Plus className="size-4 mr-1" /> Cadastrar Lançamento
               </Button>
@@ -483,7 +501,8 @@ export function LancamentosPage() {
                       </td>
                       <td
                         className={
-                          "num px-4 py-3 text-right font-bold " + (isIncome ? "text-emerald-600" : "text-destructive")
+                          "num px-4 py-3 text-right font-bold " +
+                          (isIncome ? "text-emerald-600" : "text-destructive")
                         }
                       >
                         {isIncome ? "+ " + brl(entry.amount) : "- " + brl(entry.amount)}
@@ -495,7 +514,8 @@ export function LancamentosPage() {
                             <button type="button" className="cursor-pointer focus:outline-none">
                               {entry.status === "recebido" || entry.status === "pago" ? (
                                 <Badge className="bg-emerald-500/15 text-emerald-600 border border-emerald-500/30 text-xs font-bold gap-1 hover:bg-emerald-500/25">
-                                  <CheckCircle2 className="size-3" /> {isIncome ? "Recebido" : "Pago"}
+                                  <CheckCircle2 className="size-3" />{" "}
+                                  {isIncome ? "Recebido" : "Pago"}
                                 </Badge>
                               ) : entry.status === "provisionado" ? (
                                 <Badge
@@ -516,16 +536,22 @@ export function LancamentosPage() {
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="center" className="text-xs">
                             <DropdownMenuItem
-                              onClick={() => handleQuickChangeStatus(entry.id, isIncome ? "recebido" : "pago")}
+                              onClick={() =>
+                                handleQuickChangeStatus(entry.id, isIncome ? "recebido" : "pago")
+                              }
                             >
                               <CheckCircle2 className="size-3.5 mr-1.5 text-emerald-600" />
                               Marcar como {isIncome ? "Recebido" : "Pago"}
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => handleQuickChangeStatus(entry.id, "provisionado")}>
+                            <DropdownMenuItem
+                              onClick={() => handleQuickChangeStatus(entry.id, "provisionado")}
+                            >
                               <Repeat className="size-3.5 mr-1.5 text-blue-600" />
                               Marcar como Provisionado
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => handleQuickChangeStatus(entry.id, "pendente")}>
+                            <DropdownMenuItem
+                              onClick={() => handleQuickChangeStatus(entry.id, "pendente")}
+                            >
                               <Clock className="size-3.5 mr-1.5 text-amber-600" />
                               Marcar como Pendente
                             </DropdownMenuItem>
@@ -579,7 +605,8 @@ export function LancamentosPage() {
             <DialogDescription>
               Replique{" "}
               <strong>
-                {provisionTarget?.description} ({provisionTarget ? brl(provisionTarget.amount) : ""})
+                {provisionTarget?.description} ({provisionTarget ? brl(provisionTarget.amount) : ""}
+                )
               </strong>{" "}
               para os meses futuros automaticamente.
             </DialogDescription>
@@ -619,7 +646,10 @@ export function LancamentosPage() {
             <Button variant="outline" onClick={() => setProvisionTarget(null)}>
               Cancelar
             </Button>
-            <Button onClick={handleConfirmQuickProvision} className="bg-primary text-primary-foreground font-bold">
+            <Button
+              onClick={handleConfirmQuickProvision}
+              className="bg-primary text-primary-foreground font-bold"
+            >
               Confirmar Provisionamento
             </Button>
           </DialogFooter>
@@ -708,7 +738,12 @@ export function LancamentosPage() {
                   onChange={(e) => setAttachmentName(e.target.value)}
                   className="text-xs"
                 />
-                <Button size="sm" variant="outline" type="button" onClick={() => fileInputRef.current?.click()}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                >
                   Procurar
                 </Button>
                 <input
@@ -728,7 +763,10 @@ export function LancamentosPage() {
             <Button variant="outline" onClick={() => setModalOpen(false)}>
               Cancelar
             </Button>
-            <Button onClick={handleSaveEntry} className="bg-primary text-primary-foreground font-bold">
+            <Button
+              onClick={handleSaveEntry}
+              className="bg-primary text-primary-foreground font-bold"
+            >
               Salvar Lançamento
             </Button>
           </DialogFooter>
