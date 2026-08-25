@@ -19,7 +19,14 @@ import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianG
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { useActiveClient } from "@/context/client-context";
+import { useAuth } from "@/context/auth-context";
 import { brl, dateBR } from "@/lib/format";
+import { toCsv, downloadCsv } from "@/lib/csv";
+import { fetchFinancialEntries, fetchProperties } from "@/lib/remote";
+import { fetchCloudData } from "@/lib/cloud-storage";
+import type { FinancialEntry } from "@/routes/lancamentos";
+import type { ObligationItem } from "@/routes/obrigacoes";
+import type { Property } from "@/routes/imoveis";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
@@ -38,33 +45,40 @@ export const Route = createFileRoute("/fluxo-de-caixa")({
 
 export function FluxoDeCaixaPage() {
   const { client } = useActiveClient();
+  const { user: authUser } = useAuth();
 
-  const entriesKey = `agrobpo:entries:${client.id}`;
   const obKey = `agrobpo:obligations_v3:${client.id}`;
-  const propsKey = `agrobpo:properties:${client.id}`;
 
-  const [entries, setEntries] = useState<any[]>([]);
-  const [obligations, setObligations] = useState<any[]>([]);
-  const [properties, setProperties] = useState<any[]>([]);
+  const [entries, setEntries] = useState<FinancialEntry[]>([]);
+  const [obligations, setObligations] = useState<ObligationItem[]>([]);
+  const [properties, setProperties] = useState<Property[]>([]);
 
   // Simulador What-If
   const [inadimplenciaSimulada, setInadimplenciaSimulada] = useState(0);
   const [variacaoCommodity, setVariacaoCommodity] = useState(0);
 
   useEffect(() => {
-    try {
-      const e = localStorage.getItem(entriesKey);
-      setEntries(e ? JSON.parse(e) : []);
-      const o = localStorage.getItem(obKey);
-      setObligations(o ? JSON.parse(o) : []);
-      const p = localStorage.getItem(propsKey);
-      setProperties(p ? JSON.parse(p) : []);
-    } catch {
+    if (!authUser) {
       setEntries([]);
       setObligations([]);
       setProperties([]);
+      return;
     }
-  }, [client.id, entriesKey, obKey, propsKey]);
+    let active = true;
+    void Promise.all([
+      fetchFinancialEntries(client.id),
+      fetchCloudData<ObligationItem>(obKey, client.id, "obligations"),
+      fetchProperties(client.id),
+    ]).then(([e, o, p]) => {
+      if (!active) return;
+      setEntries(e);
+      setObligations(o);
+      setProperties(p);
+    });
+    return () => {
+      active = false;
+    };
+  }, [authUser?.id, client.id, obKey]);
 
   const initialBalance = client.balance || 0;
 
@@ -72,19 +86,14 @@ export function FluxoDeCaixaPage() {
   const dailyFlowData = useMemo(() => {
     const daysMap = new Map<string, { entradas: number; saidas: number }>();
 
-    // Inicializa os 10 dias principais do ciclo atual de Agosto/2026
-    const daysList = [
-      "2026-08-21",
-      "2026-08-22",
-      "2026-08-23",
-      "2026-08-24",
-      "2026-08-25",
-      "2026-08-26",
-      "2026-08-27",
-      "2026-08-28",
-      "2026-08-29",
-      "2026-08-30",
-    ];
+    // Inicializa os 10 dias do ciclo atual, sempre a partir de hoje
+    const today = new Date();
+    const daysList: string[] = [];
+    for (let i = 0; i < 10; i += 1) {
+      const d = new Date(today);
+      d.setDate(today.getDate() + i);
+      daysList.push(d.toISOString().slice(0, 10));
+    }
 
     daysList.forEach((d) => daysMap.set(d, { entradas: 0, saidas: 0 }));
 
@@ -107,9 +116,10 @@ export function FluxoDeCaixaPage() {
     });
 
     // 3. Agrega despesas de imóveis deste cliente
+    const yearMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
     properties.forEach((p) => {
-      (p.expenses || []).forEach((exp: any) => {
-        const dueStr = `2026-08-${String(exp.dueDay || 15).padStart(2, "0")}`;
+      (p.expenses || []).forEach((exp) => {
+        const dueStr = `${yearMonth}-${String(exp.dueDay || 15).padStart(2, "0")}`;
         if (daysMap.has(dueStr)) {
           const curr = daysMap.get(dueStr)!;
           curr.saidas += exp.amount;
@@ -128,6 +138,7 @@ export function FluxoDeCaixaPage() {
 
       const [y, m, d] = dateStr.split("-");
       return {
+        date: dateStr,
         dia: `${d}/${m}`,
         entradas: entradasAjustadas,
         saidas,
@@ -141,6 +152,16 @@ export function FluxoDeCaixaPage() {
   const saldoFinalProjetado = dailyFlowData[dailyFlowData.length - 1]?.saldo || initialBalance;
 
   const exportReport = () => {
+    const csv = toCsv(
+      ["Data", "Entradas (R$)", "Saídas (R$)", "Saldo Projetado (R$)"],
+      dailyFlowData.map((d) => ({
+        Data: dateBR(d.date),
+        "Entradas (R$)": d.entradas.toFixed(2).replace(".", ","),
+        "Saídas (R$)": d.saidas.toFixed(2).replace(".", ","),
+        "Saldo Projetado (R$)": d.saldo.toFixed(2).replace(".", ","),
+      })),
+    );
+    downloadCsv(`Fluxo_de_Caixa_${client.id}`, csv);
     toast.success(`Relatório de Fluxo de Caixa de ${client.name} exportado com sucesso!`);
   };
 
@@ -151,7 +172,7 @@ export function FluxoDeCaixaPage() {
       actions={
         <div className="flex items-center gap-2">
           <Button size="sm" variant="outline" onClick={exportReport}>
-            <Download className="size-4 mr-1" /> Exportar Relatório (.xlsx)
+            <Download className="size-4 mr-1" /> Exportar Relatório (.csv)
           </Button>
         </div>
       }

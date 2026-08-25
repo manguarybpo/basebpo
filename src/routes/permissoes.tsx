@@ -39,7 +39,12 @@ import {
   setUserApproval,
   fetchAuditLogs,
   insertAuditLog,
+  fetchAccessRequests,
+  updateAccessRequestChecklist,
+  reviewAccessRequest,
   type GovernanceUserRow,
+  type AccessRequestRow,
+  type AccessRequestChecklist,
 } from "@/lib/remote";
 import { roleLabel, type Role } from "@/lib/roles";
 import { dateBR } from "@/lib/format";
@@ -92,22 +97,6 @@ export type AuditLogEntry = {
   validUntil?: string | undefined;
 };
 
-export type AccessRequestPackage = {
-  id: string;
-  name: string;
-  email: string;
-  roleRequested: Role;
-  submittedAt: string;
-  documents: string[];
-  checklist: {
-    docValidated: boolean;
-    ndaSigned: boolean;
-    companyLinkVerified: boolean;
-    trainingCompleted: boolean;
-  };
-  status: "pendente" | "aprovado" | "rejeitado";
-};
-
 export function PermissoesPage() {
   const { user: authUser, isMaster } = useAuth();
   const [usersList, setUsersList] = useState<UiUser[]>([]);
@@ -121,25 +110,19 @@ export function PermissoesPage() {
   // Trilha de Auditoria (agora vinda do Supabase, compartilhada por toda a equipe)
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
 
-  // Solicitações de Acesso com Checklist (fila de triagem local — não cria conta real;
-  // a conta real só existe quando a pessoa se cadastra, e aí aparece em "Contas & Permissões")
-  const [accessRequests, setAccessRequests] = useState<AccessRequestPackage[]>([
-    {
-      id: "req-1",
-      name: "Lucas Menezes",
-      email: "lucas.menezes@agrifinance.com.br",
-      roleRequested: "bpo",
-      submittedAt: "20/08/2026 07:45",
-      documents: ["Documento_Identidade_Lucas.pdf", "Termo_NDA_Assinado.pdf", "Contrato_Prestacao_BPO.pdf"],
-      checklist: {
-        docValidated: true,
-        ndaSigned: true,
-        companyLinkVerified: true,
-        trainingCompleted: false,
-      },
-      status: "pendente",
-    },
-  ]);
+  // Solicitações de Acesso com Checklist — fila real de triagem (tabela access_requests),
+  // preenchida pela tela pública "Solicitar Acesso" em /auth. A conta real só existe quando
+  // um administrador provisiona o acesso; aprovar aqui apenas sinaliza a triagem concluída.
+  const [accessRequests, setAccessRequests] = useState<AccessRequestRow[]>([]);
+
+  const loadAccessRequests = async () => {
+    try {
+      const rows = await fetchAccessRequests();
+      setAccessRequests(rows);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível carregar as solicitações de acesso.");
+    }
+  };
 
   const loadUsers = async () => {
     try {
@@ -174,12 +157,16 @@ export function PermissoesPage() {
     if (!isMaster) return;
     void loadUsers();
     void loadAuditLogs();
+    void loadAccessRequests();
 
-    // acompanha aprovações/bloqueios em tempo real
+    // acompanha aprovações/bloqueios e novas solicitações em tempo real
     const channel = supabase
       .channel("governance-approvals")
       .on("postgres_changes", { event: "*", schema: "public", table: "user_approvals" }, () => {
         void loadUsers();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "access_requests" }, () => {
+        void loadAccessRequests();
       })
       .subscribe();
 
@@ -272,14 +259,19 @@ export function PermissoesPage() {
     }
   };
 
-  // Checklist de Solicitação (fila de triagem — ver comentário acima)
-  const handleChecklistToggle = (reqId: string, itemKey: keyof AccessRequestPackage["checklist"]) => {
-    setAccessRequests((prev) =>
-      prev.map((r) => (r.id === reqId ? { ...r, checklist: { ...r.checklist, [itemKey]: !r.checklist[itemKey] } } : r)),
-    );
+  // Checklist de Solicitação (fila de triagem real — tabela access_requests)
+  const handleChecklistToggle = (reqId: string, itemKey: keyof AccessRequestChecklist) => {
+    const target = accessRequests.find((r) => r.id === reqId);
+    if (!target) return;
+    const nextChecklist = { ...target.checklist, [itemKey]: !target.checklist[itemKey] };
+    setAccessRequests((prev) => prev.map((r) => (r.id === reqId ? { ...r, checklist: nextChecklist } : r)));
+    updateAccessRequestChecklist(reqId, nextChecklist).catch((err) => {
+      console.error("[permissoes] updateAccessRequestChecklist falhou:", err);
+      toast.error("Não foi possível salvar o checklist — tente novamente.");
+    });
   };
 
-  const handleApproveRequest = async (req: AccessRequestPackage) => {
+  const handleApproveRequest = async (req: AccessRequestRow) => {
     const isComplete = Object.values(req.checklist).every(Boolean);
     if (!isComplete) {
       toast.warning("Atenção: Nem todos os itens do checklist de conformidade foram marcados.");
@@ -288,6 +280,7 @@ export function PermissoesPage() {
     setAccessRequests((prev) => prev.filter((r) => r.id !== req.id));
 
     try {
+      await reviewAccessRequest(req.id, "aprovado", authUser?.id || "");
       await insertAuditLog({
         actorEmail: authUser?.email || "master",
         targetEmail: req.email,
@@ -296,16 +289,20 @@ export function PermissoesPage() {
         justification: "Todos os documentos e conformidades validados",
       });
       await loadAuditLogs();
-    } catch {
-      // não bloqueia o fluxo do usuário se só o log falhar
+    } catch (err) {
+      console.error("[permissoes] reviewAccessRequest(aprovado) falhou:", err);
+      toast.error("Não foi possível registrar a aprovação — tente novamente.");
+      await loadAccessRequests();
+      return;
     }
 
     toast.success(`Solicitação de ${req.name} aprovada! A conta será liberada quando ela concluir o cadastro.`);
   };
 
-  const handleRejectRequest = async (req: AccessRequestPackage) => {
+  const handleRejectRequest = async (req: AccessRequestRow) => {
     setAccessRequests((prev) => prev.filter((r) => r.id !== req.id));
     try {
+      await reviewAccessRequest(req.id, "rejeitado", authUser?.id || "");
       await insertAuditLog({
         actorEmail: authUser?.email || "master",
         targetEmail: req.email,
@@ -314,7 +311,12 @@ export function PermissoesPage() {
         justification: "Inconsistência nos documentos apresentados",
       });
       await loadAuditLogs();
-    } catch {}
+    } catch (err) {
+      console.error("[permissoes] reviewAccessRequest(rejeitado) falhou:", err);
+      toast.error("Não foi possível registrar a rejeição — tente novamente.");
+      await loadAccessRequests();
+      return;
+    }
     toast.info("Solicitação rejeitada.");
   };
 

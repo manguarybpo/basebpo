@@ -22,6 +22,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
 import { useAuth } from "@/context/auth-context";
+import { insertAccessRequest } from "@/lib/remote";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -80,18 +81,27 @@ function AuthPage() {
     void navigate({ to: "/", replace: true });
   };
 
-  const handleRequestAccess = (e: React.FormEvent) => {
+  const handleRequestAccess = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!name.trim()) {
+      toast.error("Informe seu nome completo.");
+      return;
+    }
     if (!email.trim()) {
       toast.error("Informe seu e-mail corporativo.");
       return;
     }
     setBusy(true);
-    setTimeout(() => {
-      setBusy(false);
+    try {
+      await insertAccessRequest(name.trim(), email.trim());
       setRequestSent(true);
       toast.success("Solicitação enviada para os administradores!");
-    }, 800);
+    } catch (err) {
+      console.error("[auth] insertAccessRequest falhou:", err);
+      toast.error("Não foi possível enviar a solicitação — tente novamente.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const google = async () => {

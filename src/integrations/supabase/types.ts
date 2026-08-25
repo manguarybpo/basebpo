@@ -8,6 +8,48 @@ export type Database = {
   };
   public: {
     Tables: {
+      access_requests: {
+        Row: {
+          checklist: Json;
+          created_at: string;
+          documents: Json;
+          email: string;
+          id: string;
+          name: string;
+          reviewed_at: string | null;
+          reviewed_by: string | null;
+          role_requested: string;
+          status: string;
+          updated_at: string;
+        };
+        Insert: {
+          checklist?: Json;
+          created_at?: string;
+          documents?: Json;
+          email: string;
+          id?: string;
+          name: string;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          role_requested?: string;
+          status?: string;
+          updated_at?: string;
+        };
+        Update: {
+          checklist?: Json;
+          created_at?: string;
+          documents?: Json;
+          email?: string;
+          id?: string;
+          name?: string;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          role_requested?: string;
+          status?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       bank_accounts: {
         Row: {
           account: string;

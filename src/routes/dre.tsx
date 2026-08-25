@@ -13,7 +13,14 @@ import {
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { useActiveClient } from "@/context/client-context";
+import { useAuth } from "@/context/auth-context";
 import { brl, dateBR } from "@/lib/format";
+import { toCsv, downloadCsv } from "@/lib/csv";
+import { fetchFinancialEntries, fetchProperties } from "@/lib/remote";
+import { fetchCloudData } from "@/lib/cloud-storage";
+import type { FinancialEntry } from "@/routes/lancamentos";
+import type { ObligationItem } from "@/routes/obrigacoes";
+import type { Property } from "@/routes/imoveis";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -43,30 +50,37 @@ type DreRow = {
 
 export function DrePage() {
   const { client } = useActiveClient();
+  const { user: authUser } = useAuth();
 
-  const entriesKey = `agrobpo:entries:${client.id}`;
   const obKey = `agrobpo:obligations_v3:${client.id}`;
-  const propsKey = `agrobpo:properties:${client.id}`;
 
-  const [entries, setEntries] = useState<any[]>([]);
-  const [obligations, setObligations] = useState<any[]>([]);
-  const [properties, setProperties] = useState<any[]>([]);
+  const [entries, setEntries] = useState<FinancialEntry[]>([]);
+  const [obligations, setObligations] = useState<ObligationItem[]>([]);
+  const [properties, setProperties] = useState<Property[]>([]);
   const [selectedRow, setSelectedRow] = useState<DreRow | null>(null);
 
   useEffect(() => {
-    try {
-      const e = localStorage.getItem(entriesKey);
-      setEntries(e ? JSON.parse(e) : []);
-      const o = localStorage.getItem(obKey);
-      setObligations(o ? JSON.parse(o) : []);
-      const p = localStorage.getItem(propsKey);
-      setProperties(p ? JSON.parse(p) : []);
-    } catch {
+    if (!authUser) {
       setEntries([]);
       setObligations([]);
       setProperties([]);
+      return;
     }
-  }, [client.id, entriesKey, obKey, propsKey]);
+    let active = true;
+    void Promise.all([
+      fetchFinancialEntries(client.id),
+      fetchCloudData<ObligationItem>(obKey, client.id, "obligations"),
+      fetchProperties(client.id),
+    ]).then(([e, o, p]) => {
+      if (!active) return;
+      setEntries(e);
+      setObligations(o);
+      setProperties(p);
+    });
+    return () => {
+      active = false;
+    };
+  }, [authUser?.id, client.id, obKey]);
 
   // CÁLCULO CONTÁBIL 100% DERIVADO DOS DADOS DO CLIENTE ATIVO
   const dreData: DreRow[] = useMemo(() => {
@@ -93,11 +107,13 @@ export function DrePage() {
     const lucroBruto = receitaLiquida - totalCustos;
 
     // 6. Despesas de Imóveis & Administrativas
-    const imoveisExpenses: any[] = [];
+    const now = new Date();
+    const yearMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    const imoveisExpenses: Array<{ date: string; desc: string; amount: number; doc?: string }> = [];
     properties.forEach((p) => {
-      (p.expenses || []).forEach((exp: any) => {
+      (p.expenses || []).forEach((exp) => {
         imoveisExpenses.push({
-          date: `2026-08-${String(exp.dueDay || 15).padStart(2, "0")}`,
+          date: `${yearMonth}-${String(exp.dueDay || 15).padStart(2, "0")}`,
           desc: `${exp.description} (${p.name})`,
           amount: -exp.amount,
           doc: exp.category,
@@ -218,20 +234,35 @@ export function DrePage() {
     ];
   }, [entries, obligations, properties]);
 
+  const handleExport = () => {
+    const csv = toCsv(
+      ["Código", "Linha", "Valor (R$)", "% da Receita"],
+      dreData.map((row) => ({
+        Código: row.code,
+        Linha: row.name,
+        "Valor (R$)": row.amount.toFixed(2).replace(".", ","),
+        "% da Receita": `${row.percentage.toFixed(1)}%`,
+      })),
+    );
+    downloadCsv(`DRE_${client.id}`, csv);
+    toast.success(`DRE de ${client.name} exportado com sucesso!`);
+  };
+
   return (
     <AppShell
       title="DRE Gerencial"
       subtitle={`Demonstração contábil com Drill-Down exclusivo de ${client.name}`}
       actions={
-        <Button size="sm" onClick={() => toast.success(`DRE de ${client.name} exportado com sucesso!`)}>
-          <Download className="size-4 mr-1" /> Exportar DRE (.xlsx)
+        <Button size="sm" onClick={handleExport}>
+          <Download className="size-4 mr-1" /> Exportar DRE (.csv)
         </Button>
       }
     >
       <div className="panel overflow-hidden border border-border p-0">
         <div className="bg-secondary/40 px-6 py-4 border-b border-border flex items-center justify-between">
           <span className="text-xs font-bold uppercase tracking-wider text-foreground">
-            DRE Gerencial Individual — {client.name} (Agosto/2026)
+            DRE Gerencial Individual — {client.name} (
+            {new Date().toLocaleDateString("pt-BR", { month: "long", year: "numeric" })})
           </span>
           <span className="text-xs text-muted-foreground">Clique nas linhas com seta para abrir os lançamentos</span>
         </div>

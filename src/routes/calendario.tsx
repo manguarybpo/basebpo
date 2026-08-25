@@ -53,8 +53,9 @@ export function CalendarioPage() {
   const [obligations, setObligations] = useState<any[]>([]);
   const [propExpenses, setPropExpenses] = useState<any[]>([]);
 
-  const [currentYear, setCurrentYear] = useState(2026);
-  const [currentMonth, setCurrentMonth] = useState(7);
+  const today = new Date();
+  const [currentYear, setCurrentYear] = useState(today.getFullYear());
+  const [currentMonth, setCurrentMonth] = useState(today.getMonth());
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
 
   const monthNames = [
@@ -135,7 +136,9 @@ export function CalendarioPage() {
         title: `${pe.propertyName} — ${pe.description}`,
         type: "despesa",
         amount: pe.amount,
-        due: pe.date || `2026-08-${String(pe.dueDay || 15).padStart(2, "0")}`,
+        due:
+          pe.date ||
+          `${currentYear}-${String(currentMonth + 1).padStart(2, "0")}-${String(pe.dueDay || 15).padStart(2, "0")}`,
         origin: "Imóvel",
         propertyName: pe.propertyName,
         counterparty: pe.propertyName,
@@ -151,7 +154,7 @@ export function CalendarioPage() {
     });
 
     return Array.from(uniqueMap.values()).sort((a, b) => a.due.localeCompare(b.due));
-  }, [entries, obligations, propExpenses, client.name]);
+  }, [entries, obligations, propExpenses, client.name, currentYear, currentMonth]);
 
   const calendarDays = useMemo(() => {
     const firstDayIndex = new Date(currentYear, currentMonth, 1).getDay();
