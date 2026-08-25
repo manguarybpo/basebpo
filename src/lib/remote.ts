@@ -229,15 +229,43 @@ export type GovernanceUserRow = {
   temp_reason: string | null;
 };
 
+/** Converte erros técnicos do banco em mensagens claras em português. */
+export function friendlyRemoteError(error: unknown, fallback: string): Error {
+  const raw =
+    typeof error === "string"
+      ? error
+      : ((error as { message?: string; details?: string } | null)?.message ??
+        (error as { details?: string } | null)?.details ??
+        "");
+  const msg = raw.toLowerCase();
+
+  if (msg.includes("not authorized")) {
+    return new Error("Ação permitida apenas para as contas mestre (Super Administradores).");
+  }
+  if (msg.includes("permission denied") || msg.includes("row-level security") || msg.includes("violates row-level")) {
+    return new Error("Você não tem permissão para esta operação. Verifique se sua conta está aprovada e não bloqueada.");
+  }
+  if (msg.includes("jwt") || msg.includes("invalid token") || msg.includes("session")) {
+    return new Error("Sua sessão expirou. Entre novamente para continuar.");
+  }
+  if (msg.includes("invalid status")) {
+    return new Error("Status inválido. Use pendente, aprovado ou bloqueado.");
+  }
+  if (msg.includes("failed to fetch") || msg.includes("networkerror")) {
+    return new Error("Falha de conexão com o servidor. Verifique sua internet e tente de novo.");
+  }
+  return new Error(raw ? `${fallback} (${raw})` : fallback);
+}
+
 export async function fetchGovernanceUsers(): Promise<GovernanceUserRow[]> {
   const { data, error } = await supabase.rpc("list_governance_users");
-  if (error) throw error;
+  if (error) throw friendlyRemoteError(error, "Não foi possível carregar a lista de usuários.");
   return (data ?? []) as GovernanceUserRow[];
 }
 
 export async function setUserRole(userId: string, role: Role): Promise<void> {
   const { error } = await supabase.rpc("set_user_role", { _user_id: userId, _role: role });
-  if (error) throw error;
+  if (error) throw friendlyRemoteError(error, "Não foi possível alterar o papel do usuário.");
 }
 
 export async function setUserApproval(
@@ -246,13 +274,14 @@ export async function setUserApproval(
   tempExpiresAt?: string,
   tempReason?: string,
 ): Promise<void> {
-  const { error } = await supabase.rpc("set_user_approval", {
+  const args: { _user_id: string; _status: string; _temp_expires_at?: string; _temp_reason?: string } = {
     _user_id: userId,
     _status: status,
-    _temp_expires_at: tempExpiresAt ?? null,
-    _temp_reason: tempReason ?? null,
-  });
-  if (error) throw error;
+  };
+  if (tempExpiresAt) args._temp_expires_at = new Date(`${tempExpiresAt}T23:59:59`).toISOString();
+  if (tempReason) args._temp_reason = tempReason;
+  const { error } = await supabase.rpc("set_user_approval", args);
+  if (error) throw friendlyRemoteError(error, "Não foi possível atualizar o status do usuário.");
 }
 
 export type AuditLogRow = {
@@ -271,8 +300,8 @@ export async function fetchAuditLogs(): Promise<AuditLogRow[]> {
     .from("governance_audit_logs")
     .select("*")
     .order("created_at", { ascending: false })
-    .limit(200);
-  if (error) throw error;
+    .limit(500);
+  if (error) throw friendlyRemoteError(error, "Não foi possível carregar a trilha de auditoria.");
   return (data ?? []) as AuditLogRow[];
 }
 
@@ -292,7 +321,7 @@ export async function insertAuditLog(entry: {
     justification: entry.justification ?? null,
     valid_until: entry.validUntil ?? null,
   });
-  if (error) throw error;
+  if (error) throw friendlyRemoteError(error, "Não foi possível registrar a ação na trilha de auditoria.");
 }
 
 /* ---------- Obrigações Financeiras ---------- */
@@ -325,7 +354,7 @@ export function toObligation(row: ObligationRow): Obligation {
     responsible: row.responsible,
     visibleToClient: row.visible_to_client,
     docs: (Array.isArray(row.docs) ? row.docs : []) as ObligationDoc[],
-    clientApprovedAt: row.client_approved_at ?? undefined,
+    ...(row.client_approved_at ? { clientApprovedAt: row.client_approved_at } : {}),
   };
 }
 
@@ -333,7 +362,7 @@ export async function fetchObligations(): Promise<Obligation[]> {
   try {
     const { data, error } = await supabase.from("obligations").select("*").order("due");
     if (error) throw error;
-    return (data ?? []).map((r) => toObligation(r as ObligationRow));
+    return (data ?? []).map((r) => toObligation(r as unknown as ObligationRow));
   } catch {
     return [];
   }
@@ -357,7 +386,7 @@ export async function insertObligation(o: Omit<Obligation, "id">): Promise<Oblig
     .select()
     .single();
   if (error) throw error;
-  return toObligation(data as ObligationRow);
+  return toObligation(data as unknown as ObligationRow);
 }
 
 export async function updateObligation(
@@ -370,8 +399,11 @@ export async function updateObligation(
     client_approved_by?: string | null;
   },
 ) {
-  const { error } = await supabase.from("obligations").update(patch).eq("id", id);
-  if (error) throw error;
+  const { error } = await supabase
+    .from("obligations")
+    .update(patch as never)
+    .eq("id", id);
+  if (error) throw friendlyRemoteError(error, "Não foi possível atualizar a obrigação.");
 }
 
 /* ---------- Documentos Lidos por IA ---------- */
