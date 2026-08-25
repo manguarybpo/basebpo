@@ -29,7 +29,6 @@ import {
   LogOut,
   Moon,
   ReceiptText,
-  RefreshCw,
   Repeat,
   ShieldAlert,
   ShieldCheck,
@@ -45,7 +44,6 @@ import {
   UserCheck,
   Users,
 } from "lucide-react";
-import { toast } from "sonner";
 import { useActiveClient } from "@/context/client-context";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -520,11 +518,11 @@ export function AppShell({
           </div>
         </header>
 
-        {/* TICKER DE COTAÇÕES EM TEMPO REAL */}
+        {/* TICKER DE COTAÇÕES DE REFERÊNCIA (valores fixos, não integrados a uma fonte ao vivo) */}
         <div className="border-b border-border/80 bg-secondary/30 px-6 py-2 flex items-center justify-between overflow-x-auto text-xs gap-4">
           <div className="flex items-center gap-6 overflow-x-auto shrink-0">
             <span className="flex items-center gap-1.5 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-              <Sparkles className="size-3.5 text-amber-500" /> Mercado Hoje:
+              <Sparkles className="size-3.5 text-amber-500" /> Valores de Referência:
             </span>
 
             {liveQuotes.map((q) => {
@@ -549,17 +547,13 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <Badge variant="outline" className="text-[10px] border-primary/30 text-primary py-0">
-              Cepea / B3 / Bacen
-            </Badge>
-            <button
-              type="button"
-              onClick={() => toast.success("Cotações sincronizadas!")}
-              className="rounded p-1 text-muted-foreground hover:text-foreground transition-colors"
-              title="Atualizar cotações"
+            <Badge
+              variant="outline"
+              className="text-[10px] border-muted-foreground/30 text-muted-foreground py-0"
+              title="Valores fixos de referência — não conectados a uma fonte de cotações ao vivo"
             >
-              <RefreshCw className="size-3.5" />
-            </button>
+              Referência · não é dado em tempo real
+            </Badge>
           </div>
         </div>
 

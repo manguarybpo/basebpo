@@ -30,7 +30,12 @@ import {
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { useActiveClient } from "@/context/client-context";
+import { useAuth } from "@/context/auth-context";
 import { brl, dateBR } from "@/lib/format";
+import { fetchProperties, insertFinancialEntry, insertPropertyExpense } from "@/lib/remote";
+import { fetchCloudData, saveCloudData } from "@/lib/cloud-storage";
+import type { ObligationItem } from "@/routes/obrigacoes";
+import type { Property } from "@/routes/imoveis";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -88,11 +93,10 @@ function fileToDataUrl(file: File): Promise<string> {
 
 export function DocumentosPage() {
   const { client } = useActiveClient();
+  const { user: authUser } = useAuth();
 
   const docsKey = `agrobpo:analyzed_docs_v2:${client.id}`;
-  const entriesKey = `agrobpo:entries:${client.id}`;
   const obKey = `agrobpo:obligations_v3:${client.id}`;
-  const propsKey = `agrobpo:properties:${client.id}`;
 
   const [docs, setDocs] = useState<AnalyzedDoc[]>(() => {
     if (typeof window === "undefined") return [];
@@ -104,16 +108,28 @@ export function DocumentosPage() {
     }
   });
 
-  const [properties, setProperties] = useState<any[]>([]);
+  const [properties, setProperties] = useState<Property[]>([]);
 
   useEffect(() => {
     try {
       const saved = localStorage.getItem(docsKey);
       setDocs(saved ? JSON.parse(saved) : []);
-      const p = localStorage.getItem(propsKey);
-      setProperties(p ? JSON.parse(p) : []);
     } catch {}
-  }, [client.id, docsKey, propsKey]);
+  }, [client.id, docsKey]);
+
+  useEffect(() => {
+    if (!authUser) {
+      setProperties([]);
+      return;
+    }
+    let active = true;
+    void fetchProperties(client.id).then((props) => {
+      if (active) setProperties(props);
+    });
+    return () => {
+      active = false;
+    };
+  }, [authUser?.id, client.id]);
 
   const saveDocs = (newDocs: AnalyzedDoc[]) => {
     setDocs(newDocs);
@@ -203,16 +219,12 @@ export function DocumentosPage() {
   };
 
   // VINCULAR E ENCAMINHAR O DOCUMENTO DEFINITIVAMENTE
-  const handleConfirmForward = () => {
+  const handleConfirmForward = async () => {
     if (!selectedDoc) return;
 
     if (targetModule === "lancamentos") {
       try {
-        const saved = localStorage.getItem(entriesKey);
-        const currentEntries = saved ? JSON.parse(saved) : [];
-
-        const newEntry = {
-          id: `ent-doc-${Date.now()}`,
+        await insertFinancialEntry({
           clientId: client.id,
           type: "pagar",
           description: customDescription.trim() || selectedDoc.emissor,
@@ -224,20 +236,17 @@ export function DocumentosPage() {
           status: "pendente",
           isReconciled: false,
           attachment: selectedDoc.filename,
-        };
-
-        localStorage.setItem(entriesKey, JSON.stringify([newEntry, ...currentEntries]));
+        });
         toast.success(`Documento "${selectedDoc.filename}" vinculado aos Lançamentos com sucesso!`);
-      } catch {
+      } catch (err) {
+        console.error("[documentos] insertFinancialEntry falhou:", err);
         toast.error("Não foi possível salvar o lançamento — tente novamente.");
         return;
       }
     } else if (targetModule === "obrigacao") {
       try {
-        const saved = localStorage.getItem(obKey);
-        const currentObs = saved ? JSON.parse(saved) : [];
-
-        const newOb = {
+        const currentObs = await fetchCloudData<ObligationItem>(obKey, client.id, "obligations");
+        const newOb: ObligationItem = {
           id: `ob-doc-${Date.now()}`,
           clientId: client.id,
           title: customDescription.trim() || selectedDoc.emissor,
@@ -251,10 +260,10 @@ export function DocumentosPage() {
           docName: selectedDoc.filename,
           code: selectedDoc.digitableLine,
         };
-
-        localStorage.setItem(obKey, JSON.stringify([newOb, ...currentObs]));
+        await saveCloudData(obKey, client.id, [newOb, ...currentObs], "obligations");
         toast.success(`Documento "${selectedDoc.filename}" encaminhado para Obrigações!`);
-      } catch {
+      } catch (err) {
+        console.error("[documentos] saveCloudData(obligations) falhou:", err);
         toast.error("Não foi possível salvar a obrigação — tente novamente.");
         return;
       }
@@ -265,27 +274,22 @@ export function DocumentosPage() {
         return;
       }
 
-      const newExp = {
-        id: `exp-${Date.now()}`,
-        description: customDescription.trim() || selectedDoc.emissor,
-        category: customCategory || selectedDoc.suggestedCategory,
-        amount: selectedDoc.amount,
-        frequency: "mensal",
-        dueDay: Number(selectedDoc.due.slice(8, 10)) || 15,
-      };
-
-      const updatedProps = properties.map((p) =>
-        p.id === prop.id ? { ...p, expenses: [...(p.expenses || []), newExp] } : p,
-      );
-      setProperties(updatedProps);
       try {
-        localStorage.setItem(propsKey, JSON.stringify(updatedProps));
-      } catch {
+        await insertPropertyExpense(prop.id, client.id, {
+          description: customDescription.trim() || selectedDoc.emissor,
+          category: customCategory || selectedDoc.suggestedCategory,
+          amount: selectedDoc.amount,
+          frequency: "mensal",
+          dueDay: Number(selectedDoc.due.slice(8, 10)) || 15,
+        });
+        const freshProps = await fetchProperties(client.id);
+        setProperties(freshProps);
+        toast.success(`Documento vinculado ao imóvel "${prop.name}"!`);
+      } catch (err) {
+        console.error("[documentos] insertPropertyExpense falhou:", err);
         toast.error("Não foi possível vincular ao imóvel — tente novamente.");
         return;
       }
-
-      toast.success(`Documento vinculado ao imóvel "${prop.name}"!`);
     }
 
     const remaining = docs.filter((d) => d.id !== selectedDoc.id);
@@ -573,7 +577,7 @@ export function DocumentosPage() {
             <Button variant="outline" onClick={() => setSelectedDoc(null)}>
               Cancelar
             </Button>
-            <Button onClick={handleConfirmForward} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold">
+            <Button onClick={() => void handleConfirmForward()} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold">
               Confirmar e Criar Lançamento
             </Button>
           </DialogFooter>

@@ -259,7 +259,8 @@ export function ImoveisPage() {
       try {
         await updateProperty(editingProp.id, patch);
         toast.success(`Imóvel "${pName}" atualizado com sucesso!`);
-      } catch {
+      } catch (err) {
+        console.error("[imoveis] updateProperty falhou:", err);
         toast.error("Erro ao atualizar imóvel.");
       }
       setEditingProp(null);
@@ -275,10 +276,14 @@ export function ImoveisPage() {
           area: 100,
           marketValue: marketVal,
         });
-        setProperties((prev) => [...prev, newProp]);
+        // Confirma a persistência re-buscando do servidor em vez de confiar
+        // apenas na resposta otimista do insert.
+        const freshProps = await fetchProperties(client.id);
+        setProperties(freshProps);
         setSelectedPropId(newProp.id);
         toast.success(`Imóvel "${newProp.name}" cadastrado!`);
-      } catch {
+      } catch (err) {
+        console.error("[imoveis] insertProperty falhou:", err);
         toast.error("Erro ao cadastrar imóvel.");
       }
       setPropModalOpen(false);
@@ -303,7 +308,10 @@ export function ImoveisPage() {
     if (selectedPropId === propToDelete.id) {
       setSelectedPropId(properties.find((p) => p.id !== propToDelete.id)?.id || "");
     }
-    deleteProperty(propToDelete.id).catch(() => toast.error("Erro ao excluir imóvel."));
+    deleteProperty(propToDelete.id).catch((err) => {
+      console.error("[imoveis] deleteProperty falhou:", err);
+      toast.error("Erro ao excluir imóvel.");
+    });
     toast.success(`Imóvel "${propToDelete.name}" e despesas excluídos!`);
     setPropToDelete(null);
   };
@@ -352,26 +360,27 @@ export function ImoveisPage() {
       try {
         await updatePropertyExpense(editingExp.id, patch);
         toast.success("Despesa do imóvel atualizada!");
-      } catch {
+      } catch (err) {
+        console.error("[imoveis] updatePropertyExpense falhou:", err);
         toast.error("Erro ao atualizar despesa.");
       }
       setEditingExp(null);
     } else {
       try {
-        const newExp = await insertPropertyExpense(currentProperty.id, client.id, {
+        await insertPropertyExpense(currentProperty.id, client.id, {
           description: eDesc.trim(),
           category: eCat,
           amount: amountVal,
           frequency: eFreq,
           dueDay: Number(eDueDay) || 10,
         });
-        setProperties((prev) =>
-          prev.map((p) =>
-            p.id === currentProperty.id ? { ...p, expenses: [...p.expenses, newExp] } : p,
-          ),
-        );
+        // Confirma a persistência re-buscando do servidor em vez de confiar
+        // apenas na resposta otimista do insert.
+        const freshProps = await fetchProperties(client.id);
+        setProperties(freshProps);
         toast.success(`Despesa vinculada a ${currentProperty.name}!`);
-      } catch {
+      } catch (err) {
+        console.error("[imoveis] insertPropertyExpense falhou:", err);
         toast.error("Erro ao cadastrar despesa.");
       }
       setExpModalOpen(false);
@@ -399,7 +408,10 @@ export function ImoveisPage() {
           : p,
       ),
     );
-    deletePropertyExpense(expenseId).catch(() => toast.error("Erro ao remover despesa."));
+    deletePropertyExpense(expenseId).catch((err) => {
+      console.error("[imoveis] deletePropertyExpense falhou:", err);
+      toast.error("Erro ao remover despesa.");
+    });
     toast.info("Despesa removida do imóvel.");
   };
 
@@ -427,7 +439,8 @@ export function ImoveisPage() {
           value: val,
         });
         toast.success("Bem móvel atualizado!");
-      } catch {
+      } catch (err) {
+        console.error("[imoveis] updateMovableAsset falhou:", err);
         toast.error("Erro ao atualizar bem móvel.");
       }
       setEditingMovable(null);
@@ -444,7 +457,8 @@ export function ImoveisPage() {
         });
         setMovables((prev) => [...prev, newM]);
         toast.success(`Bem "${newM.name}" cadastrado!`);
-      } catch {
+      } catch (err) {
+        console.error("[imoveis] insertMovableAsset falhou:", err);
         toast.error("Erro ao cadastrar bem móvel.");
       }
       setMovModalOpen(false);
@@ -464,7 +478,10 @@ export function ImoveisPage() {
 
   const handleDeleteMovable = (movableId: string) => {
     setMovables((prev) => prev.filter((m) => m.id !== movableId));
-    deleteMovableAsset(movableId).catch(() => toast.error("Erro ao excluir bem móvel."));
+    deleteMovableAsset(movableId).catch((err) => {
+      console.error("[imoveis] deleteMovableAsset falhou:", err);
+      toast.error("Erro ao excluir bem móvel.");
+    });
     toast.success("Bem móvel excluído!");
   };
 
@@ -493,7 +510,8 @@ export function ImoveisPage() {
           unit_cost: cost,
         });
         toast.success("Item do estoque atualizado!");
-      } catch {
+      } catch (err) {
+        console.error("[imoveis] updateInventoryItem falhou:", err);
         toast.error("Erro ao atualizar item do estoque.");
       }
       setEditingInv(null);
@@ -511,7 +529,8 @@ export function ImoveisPage() {
         });
         setInventory((prev) => [...prev, newInv]);
         toast.success(`Item "${newInv.name}" adicionado ao estoque!`);
-      } catch {
+      } catch (err) {
+        console.error("[imoveis] insertInventoryItem falhou:", err);
         toast.error("Erro ao adicionar item ao estoque.");
       }
       setInvModalOpen(false);
@@ -532,7 +551,10 @@ export function ImoveisPage() {
 
   const handleDeleteInventory = (itemId: string) => {
     setInventory((prev) => prev.filter((i) => i.id !== itemId));
-    deleteInventoryItem(itemId).catch(() => toast.error("Erro ao remover item do estoque."));
+    deleteInventoryItem(itemId).catch((err) => {
+      console.error("[imoveis] deleteInventoryItem falhou:", err);
+      toast.error("Erro ao remover item do estoque.");
+    });
     toast.success("Item removido do estoque!");
   };
 

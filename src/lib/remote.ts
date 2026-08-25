@@ -1107,7 +1107,8 @@ export async function fetchProperties(clientId: string): Promise<Property[]> {
       const row = r as PropertyRow;
       return toProperty(row, expensesByProperty.get(row.id) ?? []);
     });
-  } catch {
+  } catch (err) {
+    console.error("[remote] fetchProperties falhou:", err);
     return [];
   }
 }
@@ -1217,6 +1218,8 @@ export async function fetchPropertyAgenda(clientId: string): Promise<PropertyAge
       .eq("client_id", clientId)
       .eq("is_split", false);
     if (error) throw error;
+    const now = new Date();
+    const yearMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
     return (data ?? []).map((r) => {
       const row = r as PropertyExpenseRow & { properties: { name: string } };
       return {
@@ -1227,10 +1230,11 @@ export async function fetchPropertyAgenda(clientId: string): Promise<PropertyAge
         category: row.category,
         amount: Number(row.amount || 0),
         dueDay: row.due_day,
-        date: `2026-08-${String(row.due_day || 15).padStart(2, "0")}`,
+        date: `${yearMonth}-${String(row.due_day || 15).padStart(2, "0")}`,
       };
     });
-  } catch {
+  } catch (err) {
+    console.error("[remote] fetchPropertyAgenda falhou:", err);
     return [];
   }
 }
@@ -1469,5 +1473,97 @@ export async function updateBoleto(
 
 export async function deleteBoleto(id: string): Promise<void> {
   const { error } = await supabase.from("boletos").delete().eq("id", id);
+  if (error) throw error;
+}
+
+/* ---------- Solicitações de Acesso (tela pública "Solicitar Acesso" em /auth) ---------- */
+
+export type AccessRequestChecklist = {
+  docValidated: boolean;
+  ndaSigned: boolean;
+  companyLinkVerified: boolean;
+  trainingCompleted: boolean;
+};
+
+export type AccessRequestRow = {
+  id: string;
+  name: string;
+  email: string;
+  roleRequested: Role;
+  submittedAt: string;
+  documents: string[];
+  checklist: AccessRequestChecklist;
+  status: "pendente" | "aprovado" | "rejeitado";
+};
+
+type RawAccessRequest = {
+  id: string;
+  name: string;
+  email: string;
+  role_requested: string;
+  documents: unknown;
+  checklist: unknown;
+  status: string;
+  created_at: string;
+};
+
+function toAccessRequest(row: RawAccessRequest): AccessRequestRow {
+  const checklist = (row.checklist ?? {}) as Partial<AccessRequestChecklist>;
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    roleRequested: (row.role_requested as Role) || "bpo",
+    submittedAt: new Date(row.created_at).toLocaleString("pt-BR"),
+    documents: Array.isArray(row.documents) ? (row.documents as string[]) : [],
+    checklist: {
+      docValidated: Boolean(checklist.docValidated),
+      ndaSigned: Boolean(checklist.ndaSigned),
+      companyLinkVerified: Boolean(checklist.companyLinkVerified),
+      trainingCompleted: Boolean(checklist.trainingCompleted),
+    },
+    status: (row.status as AccessRequestRow["status"]) || "pendente",
+  };
+}
+
+/** Envio público — chamado por visitantes sem conta na tela "Solicitar Acesso". */
+export async function insertAccessRequest(name: string, email: string): Promise<void> {
+  const { error } = await supabase.from("access_requests").insert({ name, email });
+  if (error) throw error;
+}
+
+/** Fila de revisão — visível apenas ao Mestre (RLS restringe a leitura). */
+export async function fetchAccessRequests(): Promise<AccessRequestRow[]> {
+  try {
+    const { data, error } = await supabase
+      .from("access_requests")
+      .select("*")
+      .eq("status", "pendente")
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return (data ?? []).map((r) => toAccessRequest(r as RawAccessRequest));
+  } catch (err) {
+    console.error("[remote] fetchAccessRequests falhou:", err);
+    return [];
+  }
+}
+
+export async function updateAccessRequestChecklist(
+  id: string,
+  checklist: AccessRequestChecklist,
+): Promise<void> {
+  const { error } = await supabase.from("access_requests").update({ checklist }).eq("id", id);
+  if (error) throw error;
+}
+
+export async function reviewAccessRequest(
+  id: string,
+  status: "aprovado" | "rejeitado",
+  reviewerId: string,
+): Promise<void> {
+  const { error } = await supabase
+    .from("access_requests")
+    .update({ status, reviewed_by: reviewerId, reviewed_at: new Date().toISOString() })
+    .eq("id", id);
   if (error) throw error;
 }
