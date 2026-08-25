@@ -436,6 +436,8 @@ export type Database = {
         Row: {
           amount: number
           category: string
+          client_approved_at: string | null
+          client_approved_by: string | null
           client_id: string
           competence: string
           created_at: string
@@ -452,6 +454,8 @@ export type Database = {
         Insert: {
           amount?: number
           category?: string
+          client_approved_at?: string | null
+          client_approved_by?: string | null
           client_id: string
           competence?: string
           created_at?: string
@@ -468,6 +472,8 @@ export type Database = {
         Update: {
           amount?: number
           category?: string
+          client_approved_at?: string | null
+          client_approved_by?: string | null
           client_id?: string
           competence?: string
           created_at?: string
@@ -692,6 +698,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      am_i_master: { Args: never; Returns: boolean }
       list_governance_users: {
         Args: never
         Returns: {

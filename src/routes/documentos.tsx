@@ -147,6 +147,7 @@ export function DocumentosPage() {
 
     for (let idx = 0; idx < fileArray.length; idx++) {
       const file = fileArray[idx];
+      if (!file) continue;
       setProcessingLabel(`Lendo ${file.name} (${idx + 1}/${fileArray.length})...`);
 
       if (file.size > MAX_FILE_BYTES) {
@@ -174,7 +175,7 @@ export function DocumentosPage() {
           suggestedCategory: result.categoria || "Fornecedor",
           confidence: Math.round((result.confianca || 0) * 100),
           summary: result.resumo || "",
-          digitableLine: result.linhaDigitavel || undefined,
+          ...(result.linhaDigitavel ? { digitableLine: result.linhaDigitavel } : {}),
         });
       } catch (err) {
         failures.push(`${file.name}: ${err instanceof Error ? err.message : "falha na leitura pela IA"}`);

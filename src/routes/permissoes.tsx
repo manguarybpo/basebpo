@@ -31,6 +31,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ClientAccessPanel } from "@/components/ClientAccessPanel";
+import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/context/auth-context";
 import {
   fetchGovernanceUsers,
@@ -75,7 +76,7 @@ function toUiUser(row: GovernanceUserRow): UiUser {
     role: row.role,
     status: row.status === "approved" ? "ativo" : row.status === "blocked" ? "bloqueado" : "pendente",
     isMaster: row.is_master,
-    tempExpiresAt: row.temp_expires_at ?? undefined,
+    tempExpiresAt: row.temp_expires_at ? row.temp_expires_at.slice(0, 10) : undefined,
     tempReason: row.temp_reason ?? undefined,
   };
 }
@@ -144,8 +145,8 @@ export function PermissoesPage() {
     try {
       const rows = await fetchGovernanceUsers();
       setUsersList(rows.map(toUiUser));
-    } catch {
-      toast.error("Não foi possível carregar a lista de usuários do servidor.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível carregar a lista de usuários do servidor.");
     }
   };
 
@@ -164,8 +165,8 @@ export function PermissoesPage() {
           validUntil: r.valid_until ?? undefined,
         })),
       );
-    } catch {
-      toast.error("Não foi possível carregar a trilha de auditoria.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível carregar a trilha de auditoria.");
     }
   };
 
@@ -173,6 +174,19 @@ export function PermissoesPage() {
     if (!isMaster) return;
     void loadUsers();
     void loadAuditLogs();
+
+    // acompanha aprovações/bloqueios em tempo real
+    const channel = supabase
+      .channel("governance-approvals")
+      .on("postgres_changes", { event: "*", schema: "public", table: "user_approvals" }, () => {
+        void loadUsers();
+      })
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isMaster]);
 
   if (!isMaster) {
@@ -208,8 +222,8 @@ export function PermissoesPage() {
       });
       await Promise.all([loadUsers(), loadAuditLogs()]);
       toast.success(`Papel alterado para "${roleLabel[role]}" com sucesso!`);
-    } catch {
-      toast.error("Não foi possível alterar o papel — nada foi salvo.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível alterar o papel — nada foi salvo.");
     }
   };
 
@@ -229,8 +243,8 @@ export function PermissoesPage() {
       });
       await Promise.all([loadUsers(), loadAuditLogs()]);
       toast.success(`Status de ${target.email} atualizado com sucesso!`);
-    } catch {
-      toast.error("Não foi possível alterar o status — nada foi salvo.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível alterar o status — nada foi salvo.");
     }
   };
 
@@ -253,8 +267,8 @@ export function PermissoesPage() {
       toast.success(`Acesso temporário concedido a ${tempUnlockUser.email} até ${dateBR(tempDate)}!`);
       setTempUnlockUser(null);
       setTempReason("");
-    } catch {
-      toast.error("Não foi possível conceder o desbloqueio temporário — nada foi salvo.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível conceder o desbloqueio temporário — nada foi salvo.");
     }
   };
 
