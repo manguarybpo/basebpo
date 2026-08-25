@@ -1,8 +1,11 @@
 import { supabase } from "@/integrations/supabase/client";
 import { clients as mockClients, type Client, type ClientKind } from "@/lib/mock-data";
 import type { SegmentId } from "@/lib/segments";
-import type { Obligation, ObligationDoc } from "@/lib/operacoes";
+import type { Obligation, ObligationDoc, Task, TaskColumn } from "@/lib/operacoes";
+import type { Address, Category, CostCenter, Party, PartyRole, PersonKind } from "@/lib/cadastros";
 import type { Role } from "@/lib/roles";
+import type { FinancialEntry } from "@/routes/lancamentos";
+import type { ClientBankAccount } from "@/routes/conciliacao";
 
 const LOCAL_CLIENTS_KEY = "agrobpo:custom_clients_v2";
 
@@ -59,7 +62,11 @@ export function saveStoredLocalClient(client: Client) {
 export async function fetchClients(): Promise<Client[]> {
   const localList = getStoredLocalClients();
   try {
-    const { data, error } = await supabase.from("clients").select("*").eq("active", true).order("name");
+    const { data, error } = await supabase
+      .from("clients")
+      .select("*")
+      .eq("active", true)
+      .order("name");
 
     if (error || !data) {
       return [...localList, ...mockClients];
@@ -207,12 +214,18 @@ export async function fetchAccessPairs() {
 }
 
 export async function grantAccess(userId: string, clientId: string) {
-  const { error } = await supabase.from("client_access").insert({ user_id: userId, client_id: clientId });
+  const { error } = await supabase
+    .from("client_access")
+    .insert({ user_id: userId, client_id: clientId });
   if (error) throw error;
 }
 
 export async function revokeAccess(userId: string, clientId: string) {
-  const { error } = await supabase.from("client_access").delete().eq("user_id", userId).eq("client_id", clientId);
+  const { error } = await supabase
+    .from("client_access")
+    .delete()
+    .eq("user_id", userId)
+    .eq("client_id", clientId);
   if (error) throw error;
 }
 
@@ -521,4 +534,486 @@ export async function fetchDocsForClients(clientIds: string[]): Promise<StoredDo
   } catch {
     return [];
   }
+}
+
+/* ---------- Lançamentos Financeiros ---------- */
+
+type FinancialEntryRow = {
+  id: string;
+  client_id: string;
+  type: string;
+  description: string;
+  counterparty: string;
+  category: string;
+  cost_center: string;
+  due: string | null;
+  amount: number;
+  status: string;
+  is_reconciled: boolean;
+  reconciled_account: string | null;
+  reconciled_date: string | null;
+  account_id: string | null;
+  receipts: unknown;
+  attachment: string | null;
+  installment: string | null;
+};
+
+export function toFinancialEntry(row: FinancialEntryRow): FinancialEntry {
+  return {
+    id: row.id,
+    clientId: row.client_id,
+    type: row.type as FinancialEntry["type"],
+    description: row.description,
+    counterparty: row.counterparty,
+    category: row.category,
+    costCenter: row.cost_center,
+    due: row.due ?? "",
+    amount: Number(row.amount || 0),
+    status: row.status as FinancialEntry["status"],
+    isReconciled: row.is_reconciled,
+    reconciledAccount: row.reconciled_account ?? undefined,
+    reconciledDate: row.reconciled_date ?? undefined,
+    accountId: row.account_id ?? undefined,
+    receipts: Array.isArray(row.receipts) ? (row.receipts as string[]) : [],
+    attachment: row.attachment ?? undefined,
+    installment: row.installment ?? undefined,
+  };
+}
+
+export async function fetchFinancialEntries(clientId: string): Promise<FinancialEntry[]> {
+  try {
+    const { data, error } = await supabase
+      .from("financial_entries")
+      .select("*")
+      .eq("client_id", clientId)
+      .order("due");
+    if (error) throw error;
+    return (data ?? []).map((r) => toFinancialEntry(r as FinancialEntryRow));
+  } catch {
+    return [];
+  }
+}
+
+export async function insertFinancialEntry(e: Omit<FinancialEntry, "id">): Promise<FinancialEntry> {
+  const { data, error } = await supabase
+    .from("financial_entries")
+    .insert({
+      client_id: e.clientId,
+      type: e.type,
+      description: e.description,
+      counterparty: e.counterparty,
+      category: e.category,
+      cost_center: e.costCenter,
+      due: e.due || null,
+      amount: e.amount,
+      status: e.status,
+      is_reconciled: e.isReconciled,
+      reconciled_account: e.reconciledAccount ?? null,
+      reconciled_date: e.reconciledDate ?? null,
+      account_id: e.accountId ?? null,
+      receipts: e.receipts ?? [],
+      attachment: e.attachment ?? null,
+      installment: e.installment ?? null,
+    })
+    .select()
+    .single();
+  if (error) throw error;
+  return toFinancialEntry(data as FinancialEntryRow);
+}
+
+export async function updateFinancialEntry(
+  id: string,
+  patch: Partial<{
+    type: FinancialEntry["type"];
+    description: string;
+    counterparty: string;
+    category: string;
+    cost_center: string;
+    due: string | null;
+    amount: number;
+    status: FinancialEntry["status"];
+    is_reconciled: boolean;
+    reconciled_account: string | null;
+    reconciled_date: string | null;
+    account_id: string | null;
+    receipts: string[];
+    attachment: string | null;
+    installment: string | null;
+  }>,
+): Promise<void> {
+  const { error } = await supabase.from("financial_entries").update(patch).eq("id", id);
+  if (error) throw error;
+}
+
+export async function deleteFinancialEntry(id: string): Promise<void> {
+  const { error } = await supabase.from("financial_entries").delete().eq("id", id);
+  if (error) throw error;
+}
+
+/* ---------- Contas Bancárias ---------- */
+
+type BankAccountRow = {
+  id: string;
+  client_id: string;
+  bank_name: string;
+  type: string;
+  code: string;
+  agency: string;
+  account: string;
+  initial_balance: number;
+};
+
+export function toBankAccount(row: BankAccountRow): ClientBankAccount {
+  return {
+    id: row.id,
+    clientId: row.client_id,
+    bankName: row.bank_name,
+    type: row.type as ClientBankAccount["type"],
+    code: row.code,
+    agency: row.agency,
+    account: row.account,
+    initialBalance: Number(row.initial_balance || 0),
+  };
+}
+
+export async function fetchBankAccounts(clientId: string): Promise<ClientBankAccount[]> {
+  try {
+    const { data, error } = await supabase
+      .from("bank_accounts")
+      .select("*")
+      .eq("client_id", clientId)
+      .order("created_at");
+    if (error) throw error;
+    return (data ?? []).map((r) => toBankAccount(r as BankAccountRow));
+  } catch {
+    return [];
+  }
+}
+
+export async function insertBankAccount(
+  a: Omit<ClientBankAccount, "id">,
+): Promise<ClientBankAccount> {
+  const { data, error } = await supabase
+    .from("bank_accounts")
+    .insert({
+      client_id: a.clientId,
+      bank_name: a.bankName,
+      type: a.type,
+      code: a.code,
+      agency: a.agency,
+      account: a.account,
+      initial_balance: a.initialBalance,
+    })
+    .select()
+    .single();
+  if (error) throw error;
+  return toBankAccount(data as BankAccountRow);
+}
+
+export async function updateBankAccount(
+  id: string,
+  patch: Partial<{
+    bank_name: string;
+    type: ClientBankAccount["type"];
+    code: string;
+    agency: string;
+    account: string;
+    initial_balance: number;
+  }>,
+): Promise<void> {
+  const { error } = await supabase.from("bank_accounts").update(patch).eq("id", id);
+  if (error) throw error;
+}
+
+export async function deleteBankAccount(id: string): Promise<void> {
+  const { error } = await supabase.from("bank_accounts").delete().eq("id", id);
+  if (error) throw error;
+}
+
+/* ---------- Tarefas (Agenda do operador) ---------- */
+
+type TaskRow = {
+  id: string;
+  client_id: string;
+  title: string;
+  column_id: string;
+  due: string | null;
+  owner: string;
+  priority: string;
+  tag: string;
+};
+
+export function toTask(row: TaskRow): Task {
+  return {
+    id: row.id,
+    clientId: row.client_id,
+    title: row.title,
+    column: row.column_id as TaskColumn,
+    due: row.due ?? "",
+    owner: row.owner,
+    priority: row.priority as Task["priority"],
+    tag: row.tag,
+  };
+}
+
+export async function fetchTasks(): Promise<Task[]> {
+  try {
+    const { data, error } = await supabase.from("tasks").select("*").order("due");
+    if (error) throw error;
+    return (data ?? []).map((r) => toTask(r as TaskRow));
+  } catch {
+    return [];
+  }
+}
+
+export async function insertTask(t: Omit<Task, "id">): Promise<Task> {
+  const { data, error } = await supabase
+    .from("tasks")
+    .insert({
+      client_id: t.clientId,
+      title: t.title,
+      column_id: t.column,
+      due: t.due || null,
+      owner: t.owner,
+      priority: t.priority,
+      tag: t.tag,
+    })
+    .select()
+    .single();
+  if (error) throw error;
+  return toTask(data as TaskRow);
+}
+
+export async function updateTaskColumn(id: string, column: TaskColumn): Promise<void> {
+  const { error } = await supabase.from("tasks").update({ column_id: column }).eq("id", id);
+  if (error) throw error;
+}
+
+/* ---------- Cadastros: Parceiros (Clientes/Fornecedores) ---------- */
+
+type PartyRow = {
+  id: string;
+  client_id: string;
+  role: string;
+  kind: string;
+  name: string;
+  trade_name: string;
+  doc: string;
+  ie: string;
+  email: string;
+  phone: string;
+  photo: string;
+  address: unknown;
+  active: boolean;
+  note: string;
+};
+
+const emptyAddress: Address = { cep: "", street: "", number: "", district: "", city: "", uf: "" };
+
+export function toParty(row: PartyRow): Party {
+  return {
+    id: row.id,
+    clientId: row.client_id,
+    role: row.role as PartyRole,
+    kind: row.kind as PersonKind,
+    name: row.name,
+    tradeName: row.trade_name || undefined,
+    doc: row.doc,
+    ie: row.ie || undefined,
+    email: row.email,
+    phone: row.phone,
+    photo: row.photo || undefined,
+    address: (row.address as Address) ?? emptyAddress,
+    active: row.active,
+    note: row.note || undefined,
+  };
+}
+
+function partyToInsertRow(p: Omit<Party, "id">) {
+  return {
+    client_id: p.clientId,
+    role: p.role,
+    kind: p.kind,
+    name: p.name,
+    trade_name: p.tradeName ?? "",
+    doc: p.doc,
+    ie: p.ie ?? "",
+    email: p.email,
+    phone: p.phone,
+    photo: p.photo ?? "",
+    address: p.address,
+    active: p.active,
+    note: p.note ?? "",
+  };
+}
+
+export async function fetchParties(): Promise<Party[]> {
+  try {
+    const { data, error } = await supabase.from("parties").select("*").order("name");
+    if (error) throw error;
+    return (data ?? []).map((r) => toParty(r as PartyRow));
+  } catch {
+    return [];
+  }
+}
+
+export async function insertParty(p: Omit<Party, "id">): Promise<Party> {
+  const { data, error } = await supabase
+    .from("parties")
+    .insert(partyToInsertRow(p))
+    .select()
+    .single();
+  if (error) throw error;
+  return toParty(data as PartyRow);
+}
+
+export async function insertParties(rows: Array<Omit<Party, "id">>): Promise<Party[]> {
+  if (rows.length === 0) return [];
+  const { data, error } = await supabase
+    .from("parties")
+    .insert(rows.map(partyToInsertRow))
+    .select();
+  if (error) throw error;
+  return (data ?? []).map((r) => toParty(r as PartyRow));
+}
+
+/* ---------- Cadastros: Categorias (Plano de contas) ---------- */
+
+type CategoryRow = {
+  id: string;
+  client_id: string;
+  code: string;
+  name: string;
+  type: string;
+  group_name: string;
+  parent: string;
+  dre_line: string;
+  active: boolean;
+};
+
+export function toCategory(row: CategoryRow): Category {
+  return {
+    id: row.id,
+    clientId: row.client_id,
+    code: row.code,
+    name: row.name,
+    type: row.type as Category["type"],
+    group: row.group_name,
+    parent: row.parent,
+    dreLine: row.dre_line,
+    active: row.active,
+  };
+}
+
+function categoryToInsertRow(c: Omit<Category, "id">) {
+  return {
+    client_id: c.clientId,
+    code: c.code,
+    name: c.name,
+    type: c.type,
+    group_name: c.group,
+    parent: c.parent,
+    dre_line: c.dreLine,
+    active: c.active,
+  };
+}
+
+export async function fetchCategories(): Promise<Category[]> {
+  try {
+    const { data, error } = await supabase.from("categories").select("*").order("code");
+    if (error) throw error;
+    return (data ?? []).map((r) => toCategory(r as CategoryRow));
+  } catch {
+    return [];
+  }
+}
+
+export async function insertCategory(c: Omit<Category, "id">): Promise<Category> {
+  const { data, error } = await supabase
+    .from("categories")
+    .insert(categoryToInsertRow(c))
+    .select()
+    .single();
+  if (error) throw error;
+  return toCategory(data as CategoryRow);
+}
+
+export async function insertCategories(rows: Array<Omit<Category, "id">>): Promise<Category[]> {
+  if (rows.length === 0) return [];
+  const { data, error } = await supabase
+    .from("categories")
+    .insert(rows.map(categoryToInsertRow))
+    .select();
+  if (error) throw error;
+  return (data ?? []).map((r) => toCategory(r as CategoryRow));
+}
+
+/* ---------- Cadastros: Centros de Custo ---------- */
+
+type CostCenterRow = {
+  id: string;
+  client_id: string;
+  code: string;
+  name: string;
+  kind: string;
+  hectares: number;
+  criteria: string;
+  active: boolean;
+};
+
+export function toCostCenter(row: CostCenterRow): CostCenter {
+  return {
+    id: row.id,
+    clientId: row.client_id,
+    code: row.code,
+    name: row.name,
+    kind: row.kind as CostCenter["kind"],
+    hectares: Number(row.hectares || 0),
+    criteria: row.criteria as CostCenter["criteria"],
+    active: row.active,
+  };
+}
+
+function costCenterToInsertRow(c: Omit<CostCenter, "id">) {
+  return {
+    client_id: c.clientId,
+    code: c.code,
+    name: c.name,
+    kind: c.kind,
+    hectares: c.hectares,
+    criteria: c.criteria,
+    active: c.active,
+  };
+}
+
+export async function fetchCostCenters(): Promise<CostCenter[]> {
+  try {
+    const { data, error } = await supabase.from("cost_centers").select("*").order("code");
+    if (error) throw error;
+    return (data ?? []).map((r) => toCostCenter(r as CostCenterRow));
+  } catch {
+    return [];
+  }
+}
+
+export async function insertCostCenter(c: Omit<CostCenter, "id">): Promise<CostCenter> {
+  const { data, error } = await supabase
+    .from("cost_centers")
+    .insert(costCenterToInsertRow(c))
+    .select()
+    .single();
+  if (error) throw error;
+  return toCostCenter(data as CostCenterRow);
+}
+
+export async function insertCostCenters(
+  rows: Array<Omit<CostCenter, "id">>,
+): Promise<CostCenter[]> {
+  if (rows.length === 0) return [];
+  const { data, error } = await supabase
+    .from("cost_centers")
+    .insert(rows.map(costCenterToInsertRow))
+    .select();
+  if (error) throw error;
+  return (data ?? []).map((r) => toCostCenter(r as CostCenterRow));
 }

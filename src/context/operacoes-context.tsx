@@ -1,7 +1,14 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { initialTasks, type Obligation, type ObligationDoc, type Task, type TaskColumn } from "@/lib/operacoes";
+import type { Obligation, ObligationDoc, Task, TaskColumn } from "@/lib/operacoes";
 import { useAuth } from "@/context/auth-context";
-import { fetchObligations, insertObligation, updateObligation } from "@/lib/remote";
+import {
+  fetchObligations,
+  fetchTasks,
+  insertObligation,
+  insertTask,
+  updateObligation,
+  updateTaskColumn,
+} from "@/lib/remote";
 
 type Ctx = {
   tasks: Task[];
@@ -16,36 +23,24 @@ type Ctx = {
 
 const OperacoesContext = createContext<Ctx | null>(null);
 
-const TASKS_KEY = "agrobpo:tasks";
-
-function restore<T>(key: string, fallback: T): T {
-  if (typeof window === "undefined") return fallback;
-  try {
-    const raw = window.localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
 export function OperacoesProvider({ children }: { children: ReactNode }) {
   const { user: authUser } = useAuth();
-  const [tasks, setTasks] = useState<Task[]>(initialTasks);
+  const [tasks, setTasks] = useState<Task[]>([]);
   const [obligations, setObligations] = useState<Obligation[]>([]);
-  const [ready, setReady] = useState(false);
 
-  useEffect(() => {
-    setTasks(restore(TASKS_KEY, initialTasks));
-    setReady(true);
-  }, []);
-
-  // obrigações vêm do banco de dados (não se perdem ao recarregar)
+  // tarefas e obrigações vêm do banco de dados (não se perdem ao recarregar)
   useEffect(() => {
     if (!authUser) {
+      setTasks([]);
       setObligations([]);
       return;
     }
     let active = true;
+    void fetchTasks()
+      .then((rows) => {
+        if (active) setTasks(rows);
+      })
+      .catch(() => undefined);
     void fetchObligations()
       .then((rows) => {
         if (active) setObligations(rows);
@@ -56,21 +51,19 @@ export function OperacoesProvider({ children }: { children: ReactNode }) {
     };
   }, [authUser?.id]);
 
-  useEffect(() => {
-    if (!ready) return;
-    try {
-      window.localStorage.setItem(TASKS_KEY, JSON.stringify(tasks));
-    } catch {
-      /* armazenamento indisponível */
-    }
-  }, [ready, tasks]);
-
   const value = useMemo<Ctx>(
     () => ({
       tasks,
       obligations,
-      moveTask: (id, column) => setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, column } : t))),
-      addTask: (t) => setTasks((prev) => [{ ...t, id: `t${Date.now()}` }, ...prev]),
+      moveTask: (id, column) => {
+        setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, column } : t)));
+        void updateTaskColumn(id, column).catch(() => undefined);
+      },
+      addTask: (t) => {
+        void insertTask(t)
+          .then((saved) => setTasks((prev) => [saved, ...prev]))
+          .catch(() => undefined);
+      },
       attachDoc: (id, doc) => {
         const next = [...(obligations.find((o) => o.id === id)?.docs ?? []), doc];
         setObligations((prev) => prev.map((o) => (o.id === id ? { ...o, docs: next } : o)));
@@ -93,7 +86,9 @@ export function OperacoesProvider({ children }: { children: ReactNode }) {
           client_approved_at: nowIso,
           client_approved_by: authUser?.id ?? null,
         });
-        setObligations((prev) => prev.map((o) => (o.id === id ? { ...o, clientApprovedAt: nowIso } : o)));
+        setObligations((prev) =>
+          prev.map((o) => (o.id === id ? { ...o, clientApprovedAt: nowIso } : o)),
+        );
       },
     }),
     [tasks, obligations, authUser?.id],
