@@ -144,8 +144,8 @@ export function PermissoesPage() {
     try {
       const rows = await fetchGovernanceUsers();
       setUsersList(rows.map(toUiUser));
-    } catch {
-      toast.error("Não foi possível carregar a lista de usuários do servidor.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível carregar a lista de usuários do servidor.");
     }
   };
 
@@ -164,8 +164,8 @@ export function PermissoesPage() {
           validUntil: r.valid_until ?? undefined,
         })),
       );
-    } catch {
-      toast.error("Não foi possível carregar a trilha de auditoria.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível carregar a trilha de auditoria.");
     }
   };
 
@@ -208,8 +208,8 @@ export function PermissoesPage() {
       });
       await Promise.all([loadUsers(), loadAuditLogs()]);
       toast.success(`Papel alterado para "${roleLabel[role]}" com sucesso!`);
-    } catch {
-      toast.error("Não foi possível alterar o papel — nada foi salvo.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível alterar o papel — nada foi salvo.");
     }
   };
 
@@ -229,8 +229,8 @@ export function PermissoesPage() {
       });
       await Promise.all([loadUsers(), loadAuditLogs()]);
       toast.success(`Status de ${target.email} atualizado com sucesso!`);
-    } catch {
-      toast.error("Não foi possível alterar o status — nada foi salvo.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível alterar o status — nada foi salvo.");
     }
   };
 
@@ -253,8 +253,8 @@ export function PermissoesPage() {
       toast.success(`Acesso temporário concedido a ${tempUnlockUser.email} até ${dateBR(tempDate)}!`);
       setTempUnlockUser(null);
       setTempReason("");
-    } catch {
-      toast.error("Não foi possível conceder o desbloqueio temporário — nada foi salvo.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível conceder o desbloqueio temporário — nada foi salvo.");
     }
   };
 
