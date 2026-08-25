@@ -31,6 +31,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ClientAccessPanel } from "@/components/ClientAccessPanel";
+import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/context/auth-context";
 import {
   fetchGovernanceUsers,
@@ -75,7 +76,7 @@ function toUiUser(row: GovernanceUserRow): UiUser {
     role: row.role,
     status: row.status === "approved" ? "ativo" : row.status === "blocked" ? "bloqueado" : "pendente",
     isMaster: row.is_master,
-    tempExpiresAt: row.temp_expires_at ?? undefined,
+    tempExpiresAt: row.temp_expires_at ? row.temp_expires_at.slice(0, 10) : undefined,
     tempReason: row.temp_reason ?? undefined,
   };
 }
@@ -173,6 +174,19 @@ export function PermissoesPage() {
     if (!isMaster) return;
     void loadUsers();
     void loadAuditLogs();
+
+    // acompanha aprovações/bloqueios em tempo real
+    const channel = supabase
+      .channel("governance-approvals")
+      .on("postgres_changes", { event: "*", schema: "public", table: "user_approvals" }, () => {
+        void loadUsers();
+      })
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isMaster]);
 
   if (!isMaster) {
