@@ -22,11 +22,13 @@ import {
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { useActiveClient } from "@/context/client-context";
+import { useAuth } from "@/context/auth-context";
 import { brl, dateBR } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { openWhatsApp } from "@/lib/whatsapp";
 import { fetchCloudData } from "@/lib/cloud-storage";
+import { fetchFinancialEntries, fetchPropertyAgenda } from "@/lib/remote";
 
 export const Route = createFileRoute("/calendario")({
   head: () => ({
@@ -43,15 +45,12 @@ export const Route = createFileRoute("/calendario")({
 
 export function CalendarioPage() {
   const { client } = useActiveClient();
+  const { user: authUser } = useAuth();
 
-  const entriesKey = `agrobpo:entries:${client.id}`;
   const obKey = `agrobpo:obligations_v3:${client.id}`;
-  const propsKey = `agrobpo:properties:${client.id}`;
-  const propAgendaKey = `agrobpo:property_agenda:${client.id}`;
 
   const [entries, setEntries] = useState<any[]>([]);
   const [obligations, setObligations] = useState<any[]>([]);
-  const [properties, setProperties] = useState<any[]>([]);
   const [propExpenses, setPropExpenses] = useState<any[]>([]);
 
   const [currentYear, setCurrentYear] = useState(2026);
@@ -76,20 +75,26 @@ export function CalendarioPage() {
   const weekDays = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
   useEffect(() => {
-    async function loadData() {
-      const obs = await fetchCloudData<any>(obKey, client.id, "obligations");
-      setObligations(obs);
-      try {
-        const e = localStorage.getItem(entriesKey);
-        setEntries(e ? JSON.parse(e) : []);
-        const p = localStorage.getItem(propsKey);
-        setProperties(p ? JSON.parse(p) : []);
-        const pa = localStorage.getItem(propAgendaKey);
-        setPropExpenses(pa ? JSON.parse(pa) : []);
-      } catch {}
+    if (!authUser) {
+      setEntries([]);
+      setObligations([]);
+      setPropExpenses([]);
+      return;
     }
-    loadData();
-  }, [client.id, entriesKey, obKey, propsKey, propAgendaKey]);
+    let active = true;
+    void fetchCloudData<any>(obKey, client.id, "obligations").then((obs) => {
+      if (active) setObligations(obs);
+    });
+    void fetchFinancialEntries(client.id).then((rows) => {
+      if (active) setEntries(rows);
+    });
+    void fetchPropertyAgenda(client.id).then((rows) => {
+      if (active) setPropExpenses(rows);
+    });
+    return () => {
+      active = false;
+    };
+  }, [authUser?.id, client.id, obKey]);
 
   const allEvents = useMemo(() => {
     const rawList: any[] = [];
@@ -151,7 +156,8 @@ export function CalendarioPage() {
   const calendarDays = useMemo(() => {
     const firstDayIndex = new Date(currentYear, currentMonth, 1).getDay();
     const totalDays = new Date(currentYear, currentMonth + 1, 0).getDate();
-    const days: Array<{ day: number; dateStr: string; events: any[]; isCurrentMonth: boolean }> = [];
+    const days: Array<{ day: number; dateStr: string; events: any[]; isCurrentMonth: boolean }> =
+      [];
 
     for (let i = 1; i <= totalDays; i++) {
       const monthStr = String(currentMonth + 1).padStart(2, "0");
@@ -195,8 +201,12 @@ export function CalendarioPage() {
     return monthEvents;
   }, [selectedDay, monthEvents, currentMonthStr]);
 
-  const totalPagarMes = monthEvents.filter((e) => e.type === "despesa").reduce((s, e) => s + e.amount, 0);
-  const totalReceberMes = monthEvents.filter((e) => e.type === "receita").reduce((s, e) => s + e.amount, 0);
+  const totalPagarMes = monthEvents
+    .filter((e) => e.type === "despesa")
+    .reduce((s, e) => s + e.amount, 0);
+  const totalReceberMes = monthEvents
+    .filter((e) => e.type === "receita")
+    .reduce((s, e) => s + e.amount, 0);
 
   return (
     <AppShell
@@ -214,21 +224,27 @@ export function CalendarioPage() {
     >
       <section className="grid gap-4 sm:grid-cols-3">
         <div className="panel p-5 space-y-1">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">A Pagar no Mês</p>
+          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+            A Pagar no Mês
+          </p>
           <p className="text-2xl font-bold num text-destructive">{brl(totalPagarMes)}</p>
           <p className="text-xs text-muted-foreground">
             {monthEvents.filter((e) => e.type === "despesa").length} contas e compromissos
           </p>
         </div>
         <div className="panel p-5 space-y-1">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">A Receber no Mês</p>
+          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+            A Receber no Mês
+          </p>
           <p className="text-2xl font-bold num text-emerald-600">{brl(totalReceberMes)}</p>
           <p className="text-xs text-muted-foreground">
             {monthEvents.filter((e) => e.type === "receita").length} entradas previstas
           </p>
         </div>
         <div className="panel p-5 space-y-1">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Saldo Previsto</p>
+          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+            Saldo Previsto
+          </p>
           <p
             className={`text-2xl font-bold num ${totalReceberMes - totalPagarMes >= 0 ? "text-emerald-600" : "text-destructive"}`}
           >
@@ -304,7 +320,9 @@ export function CalendarioPage() {
                         : "border-border/50 bg-secondary/15 hover:bg-secondary/30"
                   }`}
                 >
-                  <span className={`text-xs font-bold ${isSelected ? "text-primary" : "text-foreground"}`}>
+                  <span
+                    className={`text-xs font-bold ${isSelected ? "text-primary" : "text-foreground"}`}
+                  >
                     {item.day}
                   </span>
 
@@ -314,7 +332,11 @@ export function CalendarioPage() {
                         <div className="flex items-center justify-between text-[10px] font-bold text-destructive truncate leading-none">
                           <span className="truncate">Pag:</span>
                           <span>
-                            {brl(item.events.filter((e) => e.type === "despesa").reduce((s, e) => s + e.amount, 0))}
+                            {brl(
+                              item.events
+                                .filter((e) => e.type === "despesa")
+                                .reduce((s, e) => s + e.amount, 0),
+                            )}
                           </span>
                         </div>
                       )}
@@ -322,7 +344,11 @@ export function CalendarioPage() {
                         <div className="flex items-center justify-between text-[10px] font-bold text-emerald-600 truncate leading-none">
                           <span className="truncate">Rec:</span>
                           <span>
-                            {brl(item.events.filter((e) => e.type === "receita").reduce((s, e) => s + e.amount, 0))}
+                            {brl(
+                              item.events
+                                .filter((e) => e.type === "receita")
+                                .reduce((s, e) => s + e.amount, 0),
+                            )}
                           </span>
                         </div>
                       )}
@@ -342,10 +368,17 @@ export function CalendarioPage() {
                   ? `Vencimentos do dia ${selectedDay} de ${monthNames[currentMonth]}`
                   : `Todos os Vencimentos de ${monthNames[currentMonth]}`}
               </h3>
-              <p className="text-xs text-muted-foreground">{displayedEvents.length} compromissos encontrados</p>
+              <p className="text-xs text-muted-foreground">
+                {displayedEvents.length} compromissos encontrados
+              </p>
             </div>
             {selectedDay !== null && (
-              <Button size="sm" variant="ghost" className="text-xs h-7" onClick={() => setSelectedDay(null)}>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-xs h-7"
+                onClick={() => setSelectedDay(null)}
+              >
                 Ver todos
               </Button>
             )}
@@ -361,7 +394,9 @@ export function CalendarioPage() {
               {displayedEvents.map((evt) => (
                 <div key={evt.id} className="py-3 flex items-start justify-between gap-3 group">
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold text-foreground text-xs leading-snug">{evt.title}</p>
+                    <p className="font-semibold text-foreground text-xs leading-snug">
+                      {evt.title}
+                    </p>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
                       Vence em <strong>{dateBR(evt.due)}</strong> · {evt.counterparty}
                     </p>
@@ -370,7 +405,10 @@ export function CalendarioPage() {
                         {evt.origin}
                       </Badge>
                       {evt.propertyName && (
-                        <Badge variant="outline" className="text-[9px] px-1.5 py-0 border-primary/30 text-primary">
+                        <Badge
+                          variant="outline"
+                          className="text-[9px] px-1.5 py-0 border-primary/30 text-primary"
+                        >
                           <Building2 className="size-2.5 mr-1" /> {evt.propertyName}
                         </Badge>
                       )}

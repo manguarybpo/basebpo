@@ -24,7 +24,25 @@ import {
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { useActiveClient } from "@/context/client-context";
+import { useAuth } from "@/context/auth-context";
 import { brl, dateBR } from "@/lib/format";
+import {
+  deleteInventoryItem,
+  deleteMovableAsset,
+  deleteProperty,
+  deletePropertyExpense,
+  fetchInventoryItems,
+  fetchMovableAssets,
+  fetchProperties,
+  insertInventoryItem,
+  insertMovableAsset,
+  insertProperty,
+  insertPropertyExpense,
+  updateInventoryItem,
+  updateMovableAsset,
+  updateProperty,
+  updatePropertyExpense,
+} from "@/lib/remote";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -49,8 +67,21 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 export const Route = createFileRoute("/imoveis")({
   head: () => ({
@@ -72,6 +103,9 @@ export type PropertyExpense = {
   amount: number;
   frequency: "mensal" | "anual";
   dueDay: number;
+  /** true quando a despesa foi rateada com terceiro via Obrigações — excluída do
+   * Calendário Financeiro pra não ser somada em paralelo à parcela própria. */
+  isSplit?: boolean | undefined;
 };
 
 export type Property = {
@@ -112,85 +146,36 @@ export type InventoryItem = {
 
 export function ImoveisPage() {
   const { client } = useActiveClient();
+  const { user: authUser } = useAuth();
 
-  const propsKey = `agrobpo:properties:${client.id}`;
-  const movsKey = `agrobpo:movables:${client.id}`;
-  const invKey = `agrobpo:inventory:${client.id}`;
-  const agendaKey = `agrobpo:property_agenda:${client.id}`;
-
-  const [properties, setProperties] = useState<Property[]>(() => {
-    if (typeof window === "undefined") return [];
-    try {
-      const saved = localStorage.getItem(propsKey);
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
-
-  const [movables, setMovables] = useState<MovableAsset[]>(() => {
-    if (typeof window === "undefined") return [];
-    try {
-      const saved = localStorage.getItem(movsKey);
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
-
-  const [inventory, setInventory] = useState<InventoryItem[]>(() => {
-    if (typeof window === "undefined") return [];
-    try {
-      const saved = localStorage.getItem(invKey);
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [properties, setProperties] = useState<Property[]>([]);
+  const [movables, setMovables] = useState<MovableAsset[]>([]);
+  const [inventory, setInventory] = useState<InventoryItem[]>([]);
 
   useEffect(() => {
-    try {
-      const p = localStorage.getItem(propsKey);
-      setProperties(p ? JSON.parse(p) : []);
-      const m = localStorage.getItem(movsKey);
-      setMovables(m ? JSON.parse(m) : []);
-      const i = localStorage.getItem(invKey);
-      setInventory(i ? JSON.parse(i) : []);
-    } catch {
+    if (!authUser) {
       setProperties([]);
       setMovables([]);
       setInventory([]);
+      return;
     }
-  }, [client.id, propsKey, movsKey, invKey]);
-
-  const saveProperties = (updated: Property[]) => {
-    setProperties(updated);
-    try {
-      localStorage.setItem(propsKey, JSON.stringify(updated));
-      const allExpenses = updated.flatMap((p) =>
-        (p.expenses || []).map((e) => ({
-          ...e,
-          propertyName: p.name,
-          date: `2026-08-${String(e.dueDay).padStart(2, "0")}`,
-        })),
-      );
-      localStorage.setItem(agendaKey, JSON.stringify(allExpenses));
-    } catch {}
-  };
-
-  const saveMovables = (updated: MovableAsset[]) => {
-    setMovables(updated);
-    try {
-      localStorage.setItem(movsKey, JSON.stringify(updated));
-    } catch {}
-  };
-
-  const saveInventory = (updated: InventoryItem[]) => {
-    setInventory(updated);
-    try {
-      localStorage.setItem(invKey, JSON.stringify(updated));
-    } catch {}
-  };
+    let active = true;
+    void Promise.all([
+      fetchProperties(client.id),
+      fetchMovableAssets(client.id),
+      fetchInventoryItems(client.id),
+    ])
+      .then(([props, movs, inv]) => {
+        if (!active) return;
+        setProperties(props);
+        setMovables(movs);
+        setInventory(inv);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [authUser?.id, client.id]);
 
   const [selectedPropId, setSelectedPropId] = useState<string>(properties[0]?.id || "");
   const [propModalOpen, setPropModalOpen] = useState(false);
@@ -233,12 +218,18 @@ export function ImoveisPage() {
   const currentProperty = properties.find((p) => p.id === selectedPropId) || properties[0];
   const totalPatrimonioImoveis = properties.reduce((acc, p) => acc + (p.marketValue || 0), 0);
   const totalDespesasFixasMensais = properties.reduce((acc, p) => {
-    return acc + (p.expenses || []).reduce((s, e) => s + (e.frequency === "mensal" ? e.amount : e.amount / 12), 0);
+    return (
+      acc +
+      (p.expenses || []).reduce(
+        (s, e) => s + (e.frequency === "mensal" ? e.amount : e.amount / 12),
+        0,
+      )
+    );
   }, 0);
   const totalEstoque = inventory.reduce((acc, i) => acc + i.qty * i.unitCost, 0);
 
   // 1. Cadastrar ou Editar Imóvel
-  const handleSaveProperty = () => {
+  const handleSaveProperty = async () => {
     if (!pName.trim()) {
       toast.error("Informe o nome do imóvel.");
       return;
@@ -246,31 +237,50 @@ export function ImoveisPage() {
     const marketVal = Number(pValue.replace(/\D/g, "")) || 350000;
 
     if (editingProp) {
-      const updated = properties.map((p) =>
-        p.id === editingProp.id
-          ? { ...p, name: pName.trim(), type: pType, address: pAddress.trim(), marketValue: marketVal }
-          : p,
-      );
-      saveProperties(updated);
-      toast.success(`Imóvel "${pName}" atualizado com sucesso!`);
-      setEditingProp(null);
-    } else {
-      const newProp: Property = {
-        id: `prop-${Date.now()}`,
-        clientId: client.id,
+      const patch = {
         name: pName.trim(),
         type: pType,
-        usage: "proprio",
-        city: client.city || "Palmas / TO",
-        address: pAddress.trim() || "Endereço não informado",
-        area: 100,
-        marketValue: marketVal,
-        expenses: [],
+        address: pAddress.trim(),
+        market_value: marketVal,
       };
-      const updated = [...properties, newProp];
-      saveProperties(updated);
-      setSelectedPropId(newProp.id);
-      toast.success(`Imóvel "${newProp.name}" cadastrado!`);
+      setProperties((prev) =>
+        prev.map((p) =>
+          p.id === editingProp.id
+            ? {
+                ...p,
+                name: patch.name,
+                type: pType,
+                address: patch.address,
+                marketValue: marketVal,
+              }
+            : p,
+        ),
+      );
+      try {
+        await updateProperty(editingProp.id, patch);
+        toast.success(`Imóvel "${pName}" atualizado com sucesso!`);
+      } catch {
+        toast.error("Erro ao atualizar imóvel.");
+      }
+      setEditingProp(null);
+    } else {
+      try {
+        const newProp = await insertProperty({
+          clientId: client.id,
+          name: pName.trim(),
+          type: pType,
+          usage: "proprio",
+          city: client.city || "Palmas / TO",
+          address: pAddress.trim() || "Endereço não informado",
+          area: 100,
+          marketValue: marketVal,
+        });
+        setProperties((prev) => [...prev, newProp]);
+        setSelectedPropId(newProp.id);
+        toast.success(`Imóvel "${newProp.name}" cadastrado!`);
+      } catch {
+        toast.error("Erro ao cadastrar imóvel.");
+      }
       setPropModalOpen(false);
     }
     setPName("");
@@ -289,17 +299,17 @@ export function ImoveisPage() {
   // 2. Excluir Imóvel
   const handleConfirmDeleteProperty = () => {
     if (!propToDelete) return;
-    const updated = properties.filter((p) => p.id !== propToDelete.id);
-    saveProperties(updated);
+    setProperties((prev) => prev.filter((p) => p.id !== propToDelete.id));
     if (selectedPropId === propToDelete.id) {
-      setSelectedPropId(updated[0]?.id || "");
+      setSelectedPropId(properties.find((p) => p.id !== propToDelete.id)?.id || "");
     }
+    deleteProperty(propToDelete.id).catch(() => toast.error("Erro ao excluir imóvel."));
     toast.success(`Imóvel "${propToDelete.name}" e despesas excluídos!`);
     setPropToDelete(null);
   };
 
   // 3. Cadastrar ou Editar Despesa de Imóvel
-  const handleSaveExpense = () => {
+  const handleSaveExpense = async () => {
     if (!currentProperty) {
       toast.error("Selecione um imóvel.");
       return;
@@ -311,36 +321,59 @@ export function ImoveisPage() {
     const amountVal = Number(eAmount.replace(/\D/g, "")) / 100 || 100;
 
     if (editingExp) {
-      const updatedExpenses = (currentProperty.expenses || []).map((exp) =>
-        exp.id === editingExp.id
-          ? {
-              ...exp,
-              description: eDesc.trim(),
-              category: eCat,
-              amount: amountVal,
-              frequency: eFreq,
-              dueDay: Number(eDueDay) || 10,
-            }
-          : exp,
-      );
-      const updated = properties.map((p) => (p.id === currentProperty.id ? { ...p, expenses: updatedExpenses } : p));
-      saveProperties(updated);
-      toast.success("Despesa do imóvel atualizada!");
-      setEditingExp(null);
-    } else {
-      const newExp: PropertyExpense = {
-        id: `exp-${Date.now()}`,
+      const patch = {
         description: eDesc.trim(),
         category: eCat,
         amount: amountVal,
         frequency: eFreq,
-        dueDay: Number(eDueDay) || 10,
+        due_day: Number(eDueDay) || 10,
       };
-      const updated = properties.map((p) =>
-        p.id === currentProperty.id ? { ...p, expenses: [...(p.expenses || []), newExp] } : p,
+      setProperties((prev) =>
+        prev.map((p) =>
+          p.id === currentProperty.id
+            ? {
+                ...p,
+                expenses: p.expenses.map((exp) =>
+                  exp.id === editingExp.id
+                    ? {
+                        ...exp,
+                        description: patch.description,
+                        category: eCat,
+                        amount: amountVal,
+                        frequency: eFreq,
+                        dueDay: patch.due_day,
+                      }
+                    : exp,
+                ),
+              }
+            : p,
+        ),
       );
-      saveProperties(updated);
-      toast.success(`Despesa vinculada a ${currentProperty.name}!`);
+      try {
+        await updatePropertyExpense(editingExp.id, patch);
+        toast.success("Despesa do imóvel atualizada!");
+      } catch {
+        toast.error("Erro ao atualizar despesa.");
+      }
+      setEditingExp(null);
+    } else {
+      try {
+        const newExp = await insertPropertyExpense(currentProperty.id, client.id, {
+          description: eDesc.trim(),
+          category: eCat,
+          amount: amountVal,
+          frequency: eFreq,
+          dueDay: Number(eDueDay) || 10,
+        });
+        setProperties((prev) =>
+          prev.map((p) =>
+            p.id === currentProperty.id ? { ...p, expenses: [...p.expenses, newExp] } : p,
+          ),
+        );
+        toast.success(`Despesa vinculada a ${currentProperty.name}!`);
+      } catch {
+        toast.error("Erro ao cadastrar despesa.");
+      }
       setExpModalOpen(false);
     }
     setEDesc("");
@@ -359,15 +392,19 @@ export function ImoveisPage() {
   // 4. Excluir Despesa do Imóvel
   const handleDeleteExpense = (expenseId: string) => {
     if (!currentProperty) return;
-    const updated = properties.map((p) =>
-      p.id === currentProperty.id ? { ...p, expenses: p.expenses.filter((e) => e.id !== expenseId) } : p,
+    setProperties((prev) =>
+      prev.map((p) =>
+        p.id === currentProperty.id
+          ? { ...p, expenses: p.expenses.filter((e) => e.id !== expenseId) }
+          : p,
+      ),
     );
-    saveProperties(updated);
+    deletePropertyExpense(expenseId).catch(() => toast.error("Erro ao remover despesa."));
     toast.info("Despesa removida do imóvel.");
   };
 
   // 5. Cadastrar ou Editar Bem Móvel
-  const handleSaveMovable = () => {
+  const handleSaveMovable = async () => {
     if (!mName.trim()) {
       toast.error("Informe o nome do bem.");
       return;
@@ -375,26 +412,41 @@ export function ImoveisPage() {
     const val = Number(mValue.replace(/\D/g, "")) || 1000;
 
     if (editingMovable) {
-      const updated = movables.map((m) =>
-        m.id === editingMovable.id ? { ...m, name: mName.trim(), category: mCat, tag: mTag.trim(), value: val } : m,
+      setMovables((prev) =>
+        prev.map((m) =>
+          m.id === editingMovable.id
+            ? { ...m, name: mName.trim(), category: mCat, tag: mTag.trim(), value: val }
+            : m,
+        ),
       );
-      saveMovables(updated);
-      toast.success("Bem móvel atualizado!");
+      try {
+        await updateMovableAsset(editingMovable.id, {
+          name: mName.trim(),
+          category: mCat,
+          tag: mTag.trim(),
+          value: val,
+        });
+        toast.success("Bem móvel atualizado!");
+      } catch {
+        toast.error("Erro ao atualizar bem móvel.");
+      }
       setEditingMovable(null);
     } else {
-      const newM: MovableAsset = {
-        id: `mov-${Date.now()}`,
-        clientId: client.id,
-        name: mName.trim(),
-        category: mCat,
-        tag: mTag.trim() || `PAT-00${Math.floor(Math.random() * 80 + 10)}`,
-        acquisitionDate: dateBR(new Date().toISOString().slice(0, 10)),
-        value: val,
-        status: "ativo",
-      };
-      const updated = [...movables, newM];
-      saveMovables(updated);
-      toast.success(`Bem "${newM.name}" cadastrado!`);
+      try {
+        const newM = await insertMovableAsset({
+          clientId: client.id,
+          name: mName.trim(),
+          category: mCat,
+          tag: mTag.trim() || `PAT-00${Math.floor(Math.random() * 80 + 10)}`,
+          acquisitionDate: dateBR(new Date().toISOString().slice(0, 10)),
+          value: val,
+          status: "ativo",
+        });
+        setMovables((prev) => [...prev, newM]);
+        toast.success(`Bem "${newM.name}" cadastrado!`);
+      } catch {
+        toast.error("Erro ao cadastrar bem móvel.");
+      }
       setMovModalOpen(false);
     }
     setMName("");
@@ -411,13 +463,13 @@ export function ImoveisPage() {
   };
 
   const handleDeleteMovable = (movableId: string) => {
-    const updated = movables.filter((m) => m.id !== movableId);
-    saveMovables(updated);
+    setMovables((prev) => prev.filter((m) => m.id !== movableId));
+    deleteMovableAsset(movableId).catch(() => toast.error("Erro ao excluir bem móvel."));
     toast.success("Bem móvel excluído!");
   };
 
   // 6. Cadastrar ou Editar Item de Estoque
-  const handleSaveInventory = () => {
+  const handleSaveInventory = async () => {
     if (!iName.trim()) {
       toast.error("Informe o item.");
       return;
@@ -426,27 +478,42 @@ export function ImoveisPage() {
     const qtyVal = Number(iQty) || 1;
 
     if (editingInv) {
-      const updated = inventory.map((inv) =>
-        inv.id === editingInv.id ? { ...inv, sku: iSku.trim(), name: iName.trim(), qty: qtyVal, unitCost: cost } : inv,
+      setInventory((prev) =>
+        prev.map((inv) =>
+          inv.id === editingInv.id
+            ? { ...inv, sku: iSku.trim(), name: iName.trim(), qty: qtyVal, unitCost: cost }
+            : inv,
+        ),
       );
-      saveInventory(updated);
-      toast.success("Item do estoque atualizado!");
+      try {
+        await updateInventoryItem(editingInv.id, {
+          sku: iSku.trim(),
+          name: iName.trim(),
+          qty: qtyVal,
+          unit_cost: cost,
+        });
+        toast.success("Item do estoque atualizado!");
+      } catch {
+        toast.error("Erro ao atualizar item do estoque.");
+      }
       setEditingInv(null);
     } else {
-      const newInv: InventoryItem = {
-        id: `inv-${Date.now()}`,
-        clientId: client.id,
-        sku: iSku.trim() || `SKU-${Math.floor(Math.random() * 800 + 100)}`,
-        name: iName.trim(),
-        category: "Geral",
-        qty: qtyVal,
-        minQty: 2,
-        unit: "un",
-        unitCost: cost,
-      };
-      const updated = [...inventory, newInv];
-      saveInventory(updated);
-      toast.success(`Item "${newInv.name}" adicionado ao estoque!`);
+      try {
+        const newInv = await insertInventoryItem({
+          clientId: client.id,
+          sku: iSku.trim() || `SKU-${Math.floor(Math.random() * 800 + 100)}`,
+          name: iName.trim(),
+          category: "Geral",
+          qty: qtyVal,
+          minQty: 2,
+          unit: "un",
+          unitCost: cost,
+        });
+        setInventory((prev) => [...prev, newInv]);
+        toast.success(`Item "${newInv.name}" adicionado ao estoque!`);
+      } catch {
+        toast.error("Erro ao adicionar item ao estoque.");
+      }
       setInvModalOpen(false);
     }
     setIName("");
@@ -464,8 +531,8 @@ export function ImoveisPage() {
   };
 
   const handleDeleteInventory = (itemId: string) => {
-    const updated = inventory.filter((i) => i.id !== itemId);
-    saveInventory(updated);
+    setInventory((prev) => prev.filter((i) => i.id !== itemId));
+    deleteInventoryItem(itemId).catch(() => toast.error("Erro ao remover item do estoque."));
     toast.success("Item removido do estoque!");
   };
 
@@ -510,7 +577,11 @@ export function ImoveisPage() {
                 </div>
                 <div className="space-y-1">
                   <Label>Valor Estimado</Label>
-                  <Input placeholder="R$ 500.000,00" value={pValue} onChange={(e) => setPValue(e.target.value)} />
+                  <Input
+                    placeholder="R$ 500.000,00"
+                    value={pValue}
+                    onChange={(e) => setPValue(e.target.value)}
+                  />
                 </div>
               </div>
               <div className="space-y-1">
@@ -534,17 +605,25 @@ export function ImoveisPage() {
     >
       <section className="grid gap-4 sm:grid-cols-3">
         <div className="panel p-5 space-y-1">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Patrimônio Imobiliário</p>
+          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+            Patrimônio Imobiliário
+          </p>
           <p className="text-2xl font-bold num text-foreground">{brl(totalPatrimonioImoveis)}</p>
           <p className="text-xs text-muted-foreground">{properties.length} imóveis cadastrados</p>
         </div>
         <div className="panel p-5 space-y-1">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Despesas Fixas / Mês</p>
-          <p className="text-2xl font-bold num text-destructive">{brl(totalDespesasFixasMensais)}</p>
+          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+            Despesas Fixas / Mês
+          </p>
+          <p className="text-2xl font-bold num text-destructive">
+            {brl(totalDespesasFixasMensais)}
+          </p>
           <p className="text-xs text-muted-foreground">IPTU, Condomínio, Energia, Água, Aluguel</p>
         </div>
         <div className="panel p-5 space-y-1">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Posição de Estoque</p>
+          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+            Posição de Estoque
+          </p>
           <p className="text-2xl font-bold num text-emerald-600">{brl(totalEstoque)}</p>
           <p className="text-xs text-muted-foreground">{inventory.length} itens no almoxarifado</p>
         </div>
@@ -553,7 +632,8 @@ export function ImoveisPage() {
       <Tabs defaultValue="imoveis" className="space-y-4">
         <TabsList className="bg-secondary/60 p-1">
           <TabsTrigger value="imoveis" className="text-xs font-semibold px-4">
-            <Building2 className="size-3.5 mr-1.5" /> Gestão de Imóveis & Despesas ({properties.length})
+            <Building2 className="size-3.5 mr-1.5" /> Gestão de Imóveis & Despesas (
+            {properties.length})
           </TabsTrigger>
           <TabsTrigger value="moveis" className="text-xs font-semibold px-4">
             <Truck className="size-3.5 mr-1.5" /> Bens Móveis & Maquinários ({movables.length})
@@ -568,7 +648,9 @@ export function ImoveisPage() {
           {properties.length === 0 ? (
             <div className="panel p-12 text-center text-sm text-muted-foreground space-y-3">
               <Building2 className="mx-auto size-9 text-muted-foreground/40" />
-              <p className="font-semibold text-foreground">Nenhum imóvel cadastrado para {client.name}.</p>
+              <p className="font-semibold text-foreground">
+                Nenhum imóvel cadastrado para {client.name}.
+              </p>
               <Button size="sm" onClick={() => setPropModalOpen(true)}>
                 <Plus className="size-4" /> Cadastrar Primeiro Imóvel
               </Button>
@@ -628,7 +710,9 @@ export function ImoveisPage() {
                       <p className="text-xs text-muted-foreground mt-1 truncate">{p.address}</p>
                       <div className="mt-3 flex items-center justify-between border-t border-border/60 pt-2 text-xs">
                         <span className="text-muted-foreground">Despesas / Mês:</span>
-                        <strong className="num text-destructive font-semibold">{brl(totalCost)}</strong>
+                        <strong className="num text-destructive font-semibold">
+                          {brl(totalCost)}
+                        </strong>
                       </div>
                     </div>
                   );
@@ -642,12 +726,18 @@ export function ImoveisPage() {
                       <h2 className="text-lg font-bold text-foreground">{currentProperty.name}</h2>
                       <p className="text-xs text-muted-foreground mt-0.5">
                         {currentProperty.address} · Valor de Mercado:{" "}
-                        <strong className="text-foreground num">{brl(currentProperty.marketValue)}</strong>
+                        <strong className="text-foreground num">
+                          {brl(currentProperty.marketValue)}
+                        </strong>
                       </p>
                     </div>
 
                     <div className="flex items-center gap-2">
-                      <Button size="sm" variant="outline" onClick={() => openEditPropertyModal(currentProperty)}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openEditPropertyModal(currentProperty)}
+                      >
                         <Pencil className="size-3.5 mr-1" /> Editar Imóvel
                       </Button>
 
@@ -681,12 +771,18 @@ export function ImoveisPage() {
                                     <SelectItem value="Condomínio">Condomínio</SelectItem>
                                     <SelectItem value="IPTU">IPTU</SelectItem>
                                     <SelectItem value="ITR">ITR</SelectItem>
-                                    <SelectItem value="Energia Elétrica">Energia Elétrica</SelectItem>
+                                    <SelectItem value="Energia Elétrica">
+                                      Energia Elétrica
+                                    </SelectItem>
                                     <SelectItem value="Água & Esgoto">Água & Esgoto</SelectItem>
                                     <SelectItem value="Aluguel">Aluguel</SelectItem>
                                     <SelectItem value="Seguro Predial">Seguro Predial</SelectItem>
-                                    <SelectItem value="Manutenção Predial">Manutenção Predial</SelectItem>
-                                    <SelectItem value="Internet & Telefonia">Internet & Telefonia</SelectItem>
+                                    <SelectItem value="Manutenção Predial">
+                                      Manutenção Predial
+                                    </SelectItem>
+                                    <SelectItem value="Internet & Telefonia">
+                                      Internet & Telefonia
+                                    </SelectItem>
                                   </SelectContent>
                                 </Select>
                               </div>
@@ -702,7 +798,10 @@ export function ImoveisPage() {
                             <div className="grid grid-cols-2 gap-2">
                               <div className="space-y-1">
                                 <Label>Frequência</Label>
-                                <Select value={eFreq} onValueChange={(v) => setEFreq(v as "mensal" | "anual")}>
+                                <Select
+                                  value={eFreq}
+                                  onValueChange={(v) => setEFreq(v as "mensal" | "anual")}
+                                >
                                   <SelectTrigger>
                                     <SelectValue />
                                   </SelectTrigger>
@@ -736,7 +835,9 @@ export function ImoveisPage() {
                   </header>
 
                   <div className="space-y-3">
-                    <h3 className="text-sm font-bold text-foreground">Despesas Fixas e Contas Vinculadas</h3>
+                    <h3 className="text-sm font-bold text-foreground">
+                      Despesas Fixas e Contas Vinculadas
+                    </h3>
                     {(currentProperty.expenses || []).length === 0 ? (
                       <div className="rounded-lg border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
                         Nenhuma despesa vinculada. Clique em "Anexar Despesa Fixa".
@@ -756,7 +857,17 @@ export function ImoveisPage() {
                         <TableBody>
                           {currentProperty.expenses.map((exp) => (
                             <TableRow key={exp.id}>
-                              <TableCell className="font-medium">{exp.description}</TableCell>
+                              <TableCell className="font-medium">
+                                {exp.description}
+                                {exp.isSplit && (
+                                  <Badge
+                                    variant="outline"
+                                    className="ml-2 text-[10px] border-blue-500/30 text-blue-600"
+                                  >
+                                    Rateado
+                                  </Badge>
+                                )}
+                              </TableCell>
                               <TableCell>
                                 <Badge variant="secondary" className="text-xs">
                                   {exp.category}
@@ -805,7 +916,9 @@ export function ImoveisPage() {
             <div className="flex items-center justify-between border-b border-border pb-3">
               <div>
                 <h3 className="text-sm font-bold">Bens Móveis, Veículos & Equipamentos</h3>
-                <p className="text-xs text-muted-foreground">Controle de patrimônio, tombamento e valores</p>
+                <p className="text-xs text-muted-foreground">
+                  Controle de patrimônio, tombamento e valores
+                </p>
               </div>
               <Dialog open={movModalOpen} onOpenChange={setMovModalOpen}>
                 <DialogTrigger asChild>
@@ -829,7 +942,10 @@ export function ImoveisPage() {
                     <div className="grid grid-cols-2 gap-2">
                       <div className="space-y-1">
                         <Label>Categoria</Label>
-                        <Select value={mCat} onValueChange={(v) => setMCat(v as MovableAsset["category"])}>
+                        <Select
+                          value={mCat}
+                          onValueChange={(v) => setMCat(v as MovableAsset["category"])}
+                        >
                           <SelectTrigger>
                             <SelectValue />
                           </SelectTrigger>
@@ -843,12 +959,20 @@ export function ImoveisPage() {
                       </div>
                       <div className="space-y-1">
                         <Label>Plaqueta / Tag</Label>
-                        <Input placeholder="PAT-0045" value={mTag} onChange={(e) => setMTag(e.target.value)} />
+                        <Input
+                          placeholder="PAT-0045"
+                          value={mTag}
+                          onChange={(e) => setMTag(e.target.value)}
+                        />
                       </div>
                     </div>
                     <div className="space-y-1">
                       <Label>Valor Estimado (R$)</Label>
-                      <Input placeholder="R$ 15.000,00" value={mValue} onChange={(e) => setMValue(e.target.value)} />
+                      <Input
+                        placeholder="R$ 15.000,00"
+                        value={mValue}
+                        onChange={(e) => setMValue(e.target.value)}
+                      />
                     </div>
                   </div>
                   <DialogFooter>
@@ -888,7 +1012,9 @@ export function ImoveisPage() {
                           {m.category}
                         </Badge>
                       </TableCell>
-                      <TableCell className="num text-xs text-muted-foreground">{m.acquisitionDate}</TableCell>
+                      <TableCell className="num text-xs text-muted-foreground">
+                        {m.acquisitionDate}
+                      </TableCell>
                       <TableCell className="num text-right font-bold">{brl(m.value)}</TableCell>
                       <TableCell className="text-right space-x-1">
                         <Button
@@ -922,7 +1048,9 @@ export function ImoveisPage() {
             <div className="flex items-center justify-between border-b border-border pb-3">
               <div>
                 <h3 className="text-sm font-bold">Almoxarifado & Controle de Estoque</h3>
-                <p className="text-xs text-muted-foreground">Posição de materiais, insumos e mercadorias</p>
+                <p className="text-xs text-muted-foreground">
+                  Posição de materiais, insumos e mercadorias
+                </p>
               </div>
               <Dialog open={invModalOpen} onOpenChange={setInvModalOpen}>
                 <DialogTrigger asChild>
@@ -946,16 +1074,28 @@ export function ImoveisPage() {
                     <div className="grid grid-cols-2 gap-2">
                       <div className="space-y-1">
                         <Label>Código / SKU</Label>
-                        <Input placeholder="SKU-1001" value={iSku} onChange={(e) => setISku(e.target.value)} />
+                        <Input
+                          placeholder="SKU-1001"
+                          value={iSku}
+                          onChange={(e) => setISku(e.target.value)}
+                        />
                       </div>
                       <div className="space-y-1">
                         <Label>Quantidade</Label>
-                        <Input type="number" value={iQty} onChange={(e) => setIQty(e.target.value)} />
+                        <Input
+                          type="number"
+                          value={iQty}
+                          onChange={(e) => setIQty(e.target.value)}
+                        />
                       </div>
                     </div>
                     <div className="space-y-1">
                       <Label>Custo Unitário (R$)</Label>
-                      <Input placeholder="R$ 50,00" value={iCost} onChange={(e) => setICost(e.target.value)} />
+                      <Input
+                        placeholder="R$ 50,00"
+                        value={iCost}
+                        onChange={(e) => setICost(e.target.value)}
+                      />
                     </div>
                   </div>
                   <DialogFooter>
@@ -988,12 +1128,16 @@ export function ImoveisPage() {
                 <TableBody>
                   {inventory.map((inv) => (
                     <TableRow key={inv.id}>
-                      <TableCell className="font-mono text-xs text-muted-foreground">{inv.sku}</TableCell>
+                      <TableCell className="font-mono text-xs text-muted-foreground">
+                        {inv.sku}
+                      </TableCell>
                       <TableCell className="font-medium">{inv.name}</TableCell>
                       <TableCell className="num text-right font-semibold">
                         {inv.qty} {inv.unit}
                       </TableCell>
-                      <TableCell className="num text-right text-muted-foreground">{brl(inv.unitCost)}</TableCell>
+                      <TableCell className="num text-right text-muted-foreground">
+                        {brl(inv.unitCost)}
+                      </TableCell>
                       <TableCell className="num text-right font-bold text-emerald-600">
                         {brl(inv.qty * inv.unitCost)}
                       </TableCell>
@@ -1120,7 +1264,13 @@ export function ImoveisPage() {
               </div>
               <div className="space-y-1">
                 <Label>Dia de Vencimento</Label>
-                <Input type="number" min={1} max={31} value={eDueDay} onChange={(e) => setEDueDay(e.target.value)} />
+                <Input
+                  type="number"
+                  min={1}
+                  max={31}
+                  value={eDueDay}
+                  onChange={(e) => setEDueDay(e.target.value)}
+                />
               </div>
             </div>
           </div>
@@ -1217,14 +1367,21 @@ export function ImoveisPage() {
       <AlertDialog open={!!propToDelete} onOpenChange={(open) => !open && setPropToDelete(null)}>
         <AlertDialogContent className="bg-slate-900 border-slate-800 text-slate-100">
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-white">Excluir imóvel "{propToDelete?.name}"?</AlertDialogTitle>
+            <AlertDialogTitle className="text-white">
+              Excluir imóvel "{propToDelete?.name}"?
+            </AlertDialogTitle>
             <AlertDialogDescription className="text-slate-400 text-xs">
               Isso removerá permanentemente o imóvel e todas as despesas vinculadas a ele.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="border-slate-800 bg-slate-800 text-slate-200">Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={handleConfirmDeleteProperty} className="bg-destructive text-white font-bold">
+            <AlertDialogCancel className="border-slate-800 bg-slate-800 text-slate-200">
+              Cancelar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleConfirmDeleteProperty}
+              className="bg-destructive text-white font-bold"
+            >
               Sim, Excluir
             </AlertDialogAction>
           </AlertDialogFooter>

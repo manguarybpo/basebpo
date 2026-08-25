@@ -46,7 +46,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   DEFAULT_TEMPLATE,
   renderNoticeTemplate,
@@ -54,6 +60,16 @@ import {
   type NoticeHistoryItem,
 } from "@/lib/whatsapp";
 import { fetchCloudData, saveCloudData, deleteCloudItem } from "@/lib/cloud-storage";
+import { fetchFinancialEntries, insertFinancialEntry, updatePropertyExpense } from "@/lib/remote";
+
+/** Extrai {propertyId, expenseId} de um id virtual "prop-ob-<propUUID>-<expUUID>". */
+function parsePropObligationId(id: string): { propertyId: string; expenseId: string } | null {
+  const prefix = "prop-ob-";
+  if (!id.startsWith(prefix)) return null;
+  const rest = id.slice(prefix.length);
+  if (rest.length !== 73) return null; // uuid(36) + "-" + uuid(36)
+  return { propertyId: rest.slice(0, 36), expenseId: rest.slice(37) };
+}
 
 export const Route = createFileRoute("/obrigacoes")({
   head: () => ({
@@ -110,7 +126,6 @@ export function ObrigacoesPage() {
   const prefsKey = `agrobpo:client_prefs:${client.id}`;
   const templateKey = `agrobpo:notice_template:${client.id}`;
   const propsKey = `agrobpo:properties:${client.id}`;
-  const entriesKey = `agrobpo:entries:${client.id}`;
   const deletedKey = `agrobpo:deleted_ids:${client.id}`;
 
   const [obligations, setObligations] = useState<ObligationItem[]>([]);
@@ -236,7 +251,7 @@ export function ObrigacoesPage() {
     }
   };
 
-  const handleConfirmLiquidation = () => {
+  const handleConfirmLiquidation = async () => {
     if (!payTarget) return;
 
     let updatedItem: ObligationItem;
@@ -251,16 +266,16 @@ export function ObrigacoesPage() {
       };
 
       try {
-        const entriesRaw = localStorage.getItem(entriesKey);
-        const curEntries = entriesRaw ? JSON.parse(entriesRaw) : [];
-        const entryId = `entry-pay-${payTarget.id}`;
+        const curEntries = await fetchFinancialEntries(client.id);
         const existsEntry = curEntries.some(
-          (e: any) => e.id === entryId || (e.description === payTarget.title && e.amount === payTarget.amount),
+          (e) =>
+            e.description === payTarget.title &&
+            e.amount === payTarget.amount &&
+            e.due === payTarget.due,
         );
 
         if (!existsEntry) {
-          const newEntry = {
-            id: entryId,
+          await insertFinancialEntry({
             clientId: client.id,
             type: "pagar",
             description: payTarget.title,
@@ -271,10 +286,11 @@ export function ObrigacoesPage() {
             amount: payTarget.amount,
             status: "pago",
             isReconciled: false,
-          };
-          localStorage.setItem(entriesKey, JSON.stringify([newEntry, ...curEntries]));
+          });
         }
-      } catch {}
+      } catch {
+        toast.error("Erro ao gerar o lançamento financeiro correspondente.");
+      }
 
       toast.success(`Conta "${payTarget.title}" quitada com saldo do cliente!`);
     } else if (payMode === "rateio") {
@@ -297,19 +313,25 @@ export function ObrigacoesPage() {
         },
       };
 
+      // Se esta obrigação veio de uma despesa de imóvel, marca a despesa original
+      // como rateada — senão o Calendário Financeiro soma o valor cheio do imóvel
+      // em paralelo à parcela própria já lançada como Lançamento.
+      const propMatch = parsePropObligationId(payTarget.id);
+      if (propMatch) {
+        updatePropertyExpense(propMatch.expenseId, { is_split: true }).catch(() => undefined);
+      }
+
       if (mySharePaid) {
         try {
-          const entriesRaw = localStorage.getItem(entriesKey);
-          const curEntries = entriesRaw ? JSON.parse(entriesRaw) : [];
-          const entryId = `entry-rateio-${payTarget.id}`;
-          const existsEntry = curEntries.some((e: any) => e.id === entryId);
+          const curEntries = await fetchFinancialEntries(client.id);
+          const desc = `${payTarget.title} (Minha parte)`;
+          const existsEntry = curEntries.some((e) => e.description === desc && e.amount === myVal);
 
           if (!existsEntry) {
-            const newEntry = {
-              id: entryId,
+            await insertFinancialEntry({
               clientId: client.id,
               type: "pagar",
-              description: `${payTarget.title} (Minha parte)`,
+              description: desc,
               counterparty: otherPayerName || client.name,
               category: payTarget.category || "Moradia & Casa",
               costCenter: payTarget.propertyName || "Geral",
@@ -317,10 +339,11 @@ export function ObrigacoesPage() {
               amount: myVal,
               status: "pago",
               isReconciled: false,
-            };
-            localStorage.setItem(entriesKey, JSON.stringify([newEntry, ...curEntries]));
+            });
           }
-        } catch {}
+        } catch {
+          toast.error("Erro ao gerar o lançamento financeiro correspondente.");
+        }
       }
 
       toast.success(`Rateio salvo! Apenas sua parte (${brl(myVal)}) foi debitada do caixa.`);
@@ -354,10 +377,23 @@ export function ObrigacoesPage() {
   const handleReopen = (item: ObligationItem) => {
     const updated = obligations.map((o) =>
       o.id === item.id
-        ? { ...o, status: "pendente" as const, splitExpense: undefined, paidByThirdParty: undefined }
+        ? {
+            ...o,
+            status: "pendente" as const,
+            splitExpense: undefined,
+            paidByThirdParty: undefined,
+          }
         : o,
     );
     saveObligations(updated);
+
+    if (item.splitExpense?.isSplit) {
+      const propMatch = parsePropObligationId(item.id);
+      if (propMatch) {
+        updatePropertyExpense(propMatch.expenseId, { is_split: false }).catch(() => undefined);
+      }
+    }
+
     toast.info(`Obrigação "${item.title}" reaberta como PENDENTE!`);
   };
 
@@ -403,7 +439,8 @@ export function ObrigacoesPage() {
 
   const handleSaveEdit = () => {
     if (!editingItem) return;
-    const finalAmount = Number(formAmount.replace(/\D/g, "")) / 100 || Number(formAmount) || editingItem.amount;
+    const finalAmount =
+      Number(formAmount.replace(/\D/g, "")) / 100 || Number(formAmount) || editingItem.amount;
     const propObj = properties.find((p) => p.id === selectedPropId);
 
     const exists = obligations.some((o) => o.id === editingItem.id);
@@ -453,7 +490,9 @@ export function ObrigacoesPage() {
     return allObligations;
   }, [allObligations, activeTab]);
 
-  const totalAberto = allObligations.filter((o) => o.status !== "pago").reduce((s, o) => s + o.amount, 0);
+  const totalAberto = allObligations
+    .filter((o) => o.status !== "pago")
+    .reduce((s, o) => s + o.amount, 0);
 
   return (
     <AppShell
@@ -525,19 +564,23 @@ export function ObrigacoesPage() {
                   <div className="min-w-0 flex-1">
                     <h3 className="font-bold text-sm text-foreground leading-snug">{item.title}</h3>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      {item.category} · comp. {item.competence} · vence <strong>{dateBR(item.due)}</strong>
+                      {item.category} · comp. {item.competence} · vence{" "}
+                      <strong>{dateBR(item.due)}</strong>
                     </p>
 
                     <div className="flex flex-wrap items-center gap-1.5 mt-2">
                       {item.propertyName && (
-                        <Badge variant="outline" className="text-[10px] border-primary/30 text-primary">
+                        <Badge
+                          variant="outline"
+                          className="text-[10px] border-primary/30 text-primary"
+                        >
                           <Building2 className="size-2.5 mr-1" /> {item.propertyName}
                         </Badge>
                       )}
                       {isSplit && (
                         <Badge className="bg-blue-500/15 text-blue-600 border border-blue-500/30 text-[10px] font-bold">
-                          👥 Rateio: Você ({brl(item.splitExpense!.myShare)}) · {item.splitExpense!.otherPayerName} (
-                          {brl(item.splitExpense!.otherShare)})
+                          👥 Rateio: Você ({brl(item.splitExpense!.myShare)}) ·{" "}
+                          {item.splitExpense!.otherPayerName} ({brl(item.splitExpense!.otherShare)})
                         </Badge>
                       )}
                       {isThird && (
@@ -567,7 +610,10 @@ export function ObrigacoesPage() {
                     <p className="text-xl font-bold num text-foreground">{brl(item.amount)}</p>
                     {isSplit && (
                       <p className="text-[11px] text-muted-foreground font-semibold">
-                        Sua parte: <strong className="text-emerald-600">{brl(item.splitExpense!.myShare)}</strong>
+                        Sua parte:{" "}
+                        <strong className="text-emerald-600">
+                          {brl(item.splitExpense!.myShare)}
+                        </strong>
                       </p>
                     )}
                   </div>
@@ -615,7 +661,12 @@ export function ObrigacoesPage() {
                         <Check className="size-3.5" /> Liquidar / Pagar
                       </Button>
                     ) : (
-                      <Button size="sm" variant="secondary" className="h-8 text-xs" onClick={() => handleReopen(item)}>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="h-8 text-xs"
+                        onClick={() => handleReopen(item)}
+                      >
                         Reabrir
                       </Button>
                     )}
@@ -693,10 +744,13 @@ export function ObrigacoesPage() {
 
             {payMode === "total" && (
               <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-2 text-muted-foreground leading-relaxed">
-                <p className="font-semibold text-foreground">💳 Pagamento Integral com Saldo Próprio:</p>
+                <p className="font-semibold text-foreground">
+                  💳 Pagamento Integral com Saldo Próprio:
+                </p>
                 <p>
-                  O valor total de <strong>{payTarget ? brl(payTarget.amount) : ""}</strong> será marcado como{" "}
-                  <strong>PAGO</strong> e lançado no seu fluxo de caixa para conciliação bancária normal.
+                  O valor total de <strong>{payTarget ? brl(payTarget.amount) : ""}</strong> será
+                  marcado como <strong>PAGO</strong> e lançado no seu fluxo de caixa para
+                  conciliação bancária normal.
                 </p>
               </div>
             )}
@@ -712,7 +766,8 @@ export function ObrigacoesPage() {
                       onChange={(e) => {
                         setMyShareVal(e.target.value);
                         const val = Number(e.target.value) || 0;
-                        if (payTarget) setOtherShareVal(String(Math.max(0, payTarget.amount - val)));
+                        if (payTarget)
+                          setOtherShareVal(String(Math.max(0, payTarget.amount - val)));
                       }}
                       placeholder="R$ 800,00"
                     />
@@ -746,8 +801,8 @@ export function ObrigacoesPage() {
                       className="size-4 rounded text-emerald-600"
                     />
                     <span>
-                      Minha parte (<strong>{brl(Number(myShareVal) || 0)}</strong>) está PAGA (Debitar apenas este valor
-                      do caixa)
+                      Minha parte (<strong>{brl(Number(myShareVal) || 0)}</strong>) está PAGA
+                      (Debitar apenas este valor do caixa)
                     </span>
                   </label>
                   <label className="flex items-center gap-2 cursor-pointer">
@@ -758,7 +813,8 @@ export function ObrigacoesPage() {
                       className="size-4 rounded text-emerald-600"
                     />
                     <span>
-                      Parte de {otherPayerName} (<strong>{brl(Number(otherShareVal) || 0)}</strong>) já está PAGA
+                      Parte de {otherPayerName} (<strong>{brl(Number(otherShareVal) || 0)}</strong>)
+                      já está PAGA
                     </span>
                   </label>
                 </div>
@@ -777,8 +833,8 @@ export function ObrigacoesPage() {
                   />
                 </div>
                 <p className="text-muted-foreground leading-relaxed">
-                  ✅ <strong>Sem saída de caixa:</strong> A conta do imóvel será marcada como quitada, mas o saldo da
-                  sua conta bancária <strong>não será deduzido</strong>.
+                  ✅ <strong>Sem saída de caixa:</strong> A conta do imóvel será marcada como
+                  quitada, mas o saldo da sua conta bancária <strong>não será deduzido</strong>.
                 </p>
               </div>
             )}
@@ -871,7 +927,11 @@ export function ObrigacoesPage() {
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
                 <Label>Valor Total (R$) *</Label>
-                <Input placeholder="R$ 1.800,00" value={formAmount} onChange={(e) => setFormAmount(e.target.value)} />
+                <Input
+                  placeholder="R$ 1.800,00"
+                  value={formAmount}
+                  onChange={(e) => setFormAmount(e.target.value)}
+                />
               </div>
               <div className="space-y-1">
                 <Label>Vencimento *</Label>

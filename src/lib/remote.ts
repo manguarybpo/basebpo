@@ -3,6 +3,8 @@ import { clients as mockClients, type Client, type ClientKind } from "@/lib/mock
 import type { SegmentId } from "@/lib/segments";
 import type { Obligation, ObligationDoc, Task, TaskColumn } from "@/lib/operacoes";
 import type { Address, Category, CostCenter, Party, PartyRole, PersonKind } from "@/lib/cadastros";
+import type { InventoryItem, MovableAsset, Property, PropertyExpense } from "@/routes/imoveis";
+import type { BoletoItem } from "@/routes/boletos";
 import type { Role } from "@/lib/roles";
 import type { FinancialEntry } from "@/routes/lancamentos";
 import type { ClientBankAccount } from "@/routes/conciliacao";
@@ -255,8 +257,14 @@ export function friendlyRemoteError(error: unknown, fallback: string): Error {
   if (msg.includes("not authorized")) {
     return new Error("Ação permitida apenas para as contas mestre (Super Administradores).");
   }
-  if (msg.includes("permission denied") || msg.includes("row-level security") || msg.includes("violates row-level")) {
-    return new Error("Você não tem permissão para esta operação. Verifique se sua conta está aprovada e não bloqueada.");
+  if (
+    msg.includes("permission denied") ||
+    msg.includes("row-level security") ||
+    msg.includes("violates row-level")
+  ) {
+    return new Error(
+      "Você não tem permissão para esta operação. Verifique se sua conta está aprovada e não bloqueada.",
+    );
   }
   if (msg.includes("jwt") || msg.includes("invalid token") || msg.includes("session")) {
     return new Error("Sua sessão expirou. Entre novamente para continuar.");
@@ -287,7 +295,12 @@ export async function setUserApproval(
   tempExpiresAt?: string,
   tempReason?: string,
 ): Promise<void> {
-  const args: { _user_id: string; _status: string; _temp_expires_at?: string; _temp_reason?: string } = {
+  const args: {
+    _user_id: string;
+    _status: string;
+    _temp_expires_at?: string;
+    _temp_reason?: string;
+  } = {
     _user_id: userId,
     _status: status,
   };
@@ -334,7 +347,8 @@ export async function insertAuditLog(entry: {
     justification: entry.justification ?? null,
     valid_until: entry.validUntil ?? null,
   });
-  if (error) throw friendlyRemoteError(error, "Não foi possível registrar a ação na trilha de auditoria.");
+  if (error)
+    throw friendlyRemoteError(error, "Não foi possível registrar a ação na trilha de auditoria.");
 }
 
 /* ---------- Obrigações Financeiras ---------- */
@@ -1016,4 +1030,444 @@ export async function insertCostCenters(
     .select();
   if (error) throw error;
   return (data ?? []).map((r) => toCostCenter(r as CostCenterRow));
+}
+
+/* ---------- Imóveis: Propriedades ---------- */
+
+type PropertyRow = {
+  id: string;
+  client_id: string;
+  name: string;
+  type: string;
+  usage: string;
+  city: string;
+  address: string;
+  area: number;
+  market_value: number;
+};
+
+type PropertyExpenseRow = {
+  id: string;
+  property_id: string;
+  client_id: string;
+  description: string;
+  category: string;
+  amount: number;
+  frequency: string;
+  due_day: number;
+  is_split: boolean;
+};
+
+export function toPropertyExpense(row: PropertyExpenseRow): PropertyExpense {
+  return {
+    id: row.id,
+    description: row.description,
+    category: row.category,
+    amount: Number(row.amount || 0),
+    frequency: row.frequency as PropertyExpense["frequency"],
+    dueDay: row.due_day,
+    isSplit: row.is_split,
+  };
+}
+
+function toProperty(row: PropertyRow, expenses: PropertyExpense[]): Property {
+  return {
+    id: row.id,
+    clientId: row.client_id,
+    name: row.name,
+    type: row.type as Property["type"],
+    usage: row.usage as Property["usage"],
+    city: row.city,
+    address: row.address,
+    area: Number(row.area || 0),
+    marketValue: Number(row.market_value || 0),
+    expenses,
+  };
+}
+
+export async function fetchProperties(clientId: string): Promise<Property[]> {
+  try {
+    const [{ data: props, error: propsError }, { data: exps, error: expsError }] =
+      await Promise.all([
+        supabase.from("properties").select("*").eq("client_id", clientId).order("name"),
+        supabase.from("property_expenses").select("*").eq("client_id", clientId).order("due_day"),
+      ]);
+    if (propsError) throw propsError;
+    if (expsError) throw expsError;
+
+    const expensesByProperty = new Map<string, PropertyExpense[]>();
+    (exps ?? []).forEach((r) => {
+      const row = r as PropertyExpenseRow;
+      const list = expensesByProperty.get(row.property_id) ?? [];
+      list.push(toPropertyExpense(row));
+      expensesByProperty.set(row.property_id, list);
+    });
+
+    return (props ?? []).map((r) => {
+      const row = r as PropertyRow;
+      return toProperty(row, expensesByProperty.get(row.id) ?? []);
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function insertProperty(p: Omit<Property, "id" | "expenses">): Promise<Property> {
+  const { data, error } = await supabase
+    .from("properties")
+    .insert({
+      client_id: p.clientId,
+      name: p.name,
+      type: p.type,
+      usage: p.usage,
+      city: p.city,
+      address: p.address,
+      area: p.area,
+      market_value: p.marketValue,
+    })
+    .select()
+    .single();
+  if (error) throw error;
+  return toProperty(data as PropertyRow, []);
+}
+
+export async function updateProperty(
+  id: string,
+  patch: Partial<{
+    name: string;
+    type: Property["type"];
+    usage: Property["usage"];
+    city: string;
+    address: string;
+    area: number;
+    market_value: number;
+  }>,
+): Promise<void> {
+  const { error } = await supabase.from("properties").update(patch).eq("id", id);
+  if (error) throw error;
+}
+
+export async function deleteProperty(id: string): Promise<void> {
+  const { error } = await supabase.from("properties").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export async function insertPropertyExpense(
+  propertyId: string,
+  clientId: string,
+  exp: Omit<PropertyExpense, "id">,
+): Promise<PropertyExpense> {
+  const { data, error } = await supabase
+    .from("property_expenses")
+    .insert({
+      property_id: propertyId,
+      client_id: clientId,
+      description: exp.description,
+      category: exp.category,
+      amount: exp.amount,
+      frequency: exp.frequency,
+      due_day: exp.dueDay,
+      is_split: exp.isSplit ?? false,
+    })
+    .select()
+    .single();
+  if (error) throw error;
+  return toPropertyExpense(data as PropertyExpenseRow);
+}
+
+export async function updatePropertyExpense(
+  id: string,
+  patch: Partial<{
+    description: string;
+    category: string;
+    amount: number;
+    frequency: PropertyExpense["frequency"];
+    due_day: number;
+    is_split: boolean;
+  }>,
+): Promise<void> {
+  const { error } = await supabase.from("property_expenses").update(patch).eq("id", id);
+  if (error) throw error;
+}
+
+export async function deletePropertyExpense(id: string): Promise<void> {
+  const { error } = await supabase.from("property_expenses").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export type PropertyAgendaEvent = {
+  id: string;
+  propertyId: string;
+  propertyName: string;
+  description: string;
+  category: string;
+  amount: number;
+  dueDay: number;
+  date: string;
+};
+
+/** Agenda de vencimentos dos imóveis (usada pelo Calendário Financeiro).
+ * Despesas já rateadas (is_split) são excluídas — a parcela própria já
+ * aparece como Lançamento/Obrigação, evitando somar o valor em dobro. */
+export async function fetchPropertyAgenda(clientId: string): Promise<PropertyAgendaEvent[]> {
+  try {
+    const { data, error } = await supabase
+      .from("property_expenses")
+      .select("*, properties!inner(name)")
+      .eq("client_id", clientId)
+      .eq("is_split", false);
+    if (error) throw error;
+    return (data ?? []).map((r) => {
+      const row = r as PropertyExpenseRow & { properties: { name: string } };
+      return {
+        id: row.id,
+        propertyId: row.property_id,
+        propertyName: row.properties.name,
+        description: row.description,
+        category: row.category,
+        amount: Number(row.amount || 0),
+        dueDay: row.due_day,
+        date: `2026-08-${String(row.due_day || 15).padStart(2, "0")}`,
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+/* ---------- Imóveis: Bens Móveis ---------- */
+
+type MovableAssetRow = {
+  id: string;
+  client_id: string;
+  name: string;
+  category: string;
+  tag: string;
+  acquisition_date: string;
+  value: number;
+  status: string;
+};
+
+export function toMovableAsset(row: MovableAssetRow): MovableAsset {
+  return {
+    id: row.id,
+    clientId: row.client_id,
+    name: row.name,
+    category: row.category as MovableAsset["category"],
+    tag: row.tag,
+    acquisitionDate: row.acquisition_date,
+    value: Number(row.value || 0),
+    status: row.status as MovableAsset["status"],
+  };
+}
+
+export async function fetchMovableAssets(clientId: string): Promise<MovableAsset[]> {
+  try {
+    const { data, error } = await supabase
+      .from("movable_assets")
+      .select("*")
+      .eq("client_id", clientId)
+      .order("name");
+    if (error) throw error;
+    return (data ?? []).map((r) => toMovableAsset(r as MovableAssetRow));
+  } catch {
+    return [];
+  }
+}
+
+export async function insertMovableAsset(m: Omit<MovableAsset, "id">): Promise<MovableAsset> {
+  const { data, error } = await supabase
+    .from("movable_assets")
+    .insert({
+      client_id: m.clientId,
+      name: m.name,
+      category: m.category,
+      tag: m.tag,
+      acquisition_date: m.acquisitionDate,
+      value: m.value,
+      status: m.status,
+    })
+    .select()
+    .single();
+  if (error) throw error;
+  return toMovableAsset(data as MovableAssetRow);
+}
+
+export async function updateMovableAsset(
+  id: string,
+  patch: Partial<{
+    name: string;
+    category: MovableAsset["category"];
+    tag: string;
+    value: number;
+    status: MovableAsset["status"];
+  }>,
+): Promise<void> {
+  const { error } = await supabase.from("movable_assets").update(patch).eq("id", id);
+  if (error) throw error;
+}
+
+export async function deleteMovableAsset(id: string): Promise<void> {
+  const { error } = await supabase.from("movable_assets").delete().eq("id", id);
+  if (error) throw error;
+}
+
+/* ---------- Imóveis: Estoque ---------- */
+
+type InventoryItemRow = {
+  id: string;
+  client_id: string;
+  sku: string;
+  name: string;
+  category: string;
+  qty: number;
+  min_qty: number;
+  unit: string;
+  unit_cost: number;
+};
+
+export function toInventoryItem(row: InventoryItemRow): InventoryItem {
+  return {
+    id: row.id,
+    clientId: row.client_id,
+    sku: row.sku,
+    name: row.name,
+    category: row.category,
+    qty: Number(row.qty || 0),
+    minQty: Number(row.min_qty || 0),
+    unit: row.unit,
+    unitCost: Number(row.unit_cost || 0),
+  };
+}
+
+export async function fetchInventoryItems(clientId: string): Promise<InventoryItem[]> {
+  try {
+    const { data, error } = await supabase
+      .from("inventory_items")
+      .select("*")
+      .eq("client_id", clientId)
+      .order("name");
+    if (error) throw error;
+    return (data ?? []).map((r) => toInventoryItem(r as InventoryItemRow));
+  } catch {
+    return [];
+  }
+}
+
+export async function insertInventoryItem(i: Omit<InventoryItem, "id">): Promise<InventoryItem> {
+  const { data, error } = await supabase
+    .from("inventory_items")
+    .insert({
+      client_id: i.clientId,
+      sku: i.sku,
+      name: i.name,
+      category: i.category,
+      qty: i.qty,
+      min_qty: i.minQty,
+      unit: i.unit,
+      unit_cost: i.unitCost,
+    })
+    .select()
+    .single();
+  if (error) throw error;
+  return toInventoryItem(data as InventoryItemRow);
+}
+
+export async function updateInventoryItem(
+  id: string,
+  patch: Partial<{ sku: string; name: string; qty: number; unit_cost: number }>,
+): Promise<void> {
+  const { error } = await supabase.from("inventory_items").update(patch).eq("id", id);
+  if (error) throw error;
+}
+
+export async function deleteInventoryItem(id: string): Promise<void> {
+  const { error } = await supabase.from("inventory_items").delete().eq("id", id);
+  if (error) throw error;
+}
+
+/* ---------- Boletos ---------- */
+
+type BoletoRow = {
+  id: string;
+  client_id: string;
+  bank: string;
+  payee: string;
+  digitable: string;
+  due: string | null;
+  amount: number;
+  status: string;
+  file: string | null;
+  property_name: string | null;
+};
+
+export function toBoleto(row: BoletoRow): BoletoItem {
+  return {
+    id: row.id,
+    clientId: row.client_id,
+    bank: row.bank,
+    payee: row.payee,
+    digitable: row.digitable,
+    due: row.due ?? "",
+    amount: Number(row.amount || 0),
+    status: row.status as BoletoItem["status"],
+    file: row.file ?? undefined,
+    propertyName: row.property_name ?? undefined,
+  };
+}
+
+export async function fetchBoletos(clientId: string): Promise<BoletoItem[]> {
+  try {
+    const { data, error } = await supabase
+      .from("boletos")
+      .select("*")
+      .eq("client_id", clientId)
+      .order("due");
+    if (error) throw error;
+    return (data ?? []).map((r) => toBoleto(r as BoletoRow));
+  } catch {
+    return [];
+  }
+}
+
+export async function insertBoleto(b: Omit<BoletoItem, "id">): Promise<BoletoItem> {
+  const { data, error } = await supabase
+    .from("boletos")
+    .insert({
+      client_id: b.clientId,
+      bank: b.bank,
+      payee: b.payee,
+      digitable: b.digitable,
+      due: b.due || null,
+      amount: b.amount,
+      status: b.status,
+      file: b.file ?? null,
+      property_name: b.propertyName ?? null,
+    })
+    .select()
+    .single();
+  if (error) throw error;
+  return toBoleto(data as BoletoRow);
+}
+
+export async function updateBoleto(
+  id: string,
+  patch: Partial<{
+    bank: string;
+    payee: string;
+    digitable: string;
+    due: string | null;
+    amount: number;
+    status: BoletoItem["status"];
+    file: string | null;
+    property_name: string | null;
+  }>,
+): Promise<void> {
+  const { error } = await supabase.from("boletos").update(patch).eq("id", id);
+  if (error) throw error;
+}
+
+export async function deleteBoleto(id: string): Promise<void> {
+  const { error } = await supabase.from("boletos").delete().eq("id", id);
+  if (error) throw error;
 }
