@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { FolderTree, Plus, Search, ArrowUpRight, ArrowDownLeft, Filter } from "lucide-react";
+import { FolderTree, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { Badge } from "@/components/ui/badge";
@@ -16,9 +16,17 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useActiveClient } from "@/context/client-context";
+import { useCadastros } from "@/context/cadastros-context";
 import { segments } from "@/lib/segments";
+import type { Category } from "@/lib/cadastros";
 
 export const Route = createFileRoute("/categorias")({
   head: () => ({
@@ -33,252 +41,32 @@ export const Route = createFileRoute("/categorias")({
   component: CategoriasPage,
 });
 
-type BpoCategory = {
-  id: string;
-  code: string;
-  name: string;
-  group: string;
-  type: "receita" | "despesa";
-  dreLine: string;
-  niche: "pessoal" | "agro" | "servicos" | "comercio" | "geral";
-};
-
-const allCategories: BpoCategory[] = [
-  // FINANÇAS PESSOAIS (PESSOA FÍSICA)
-  {
-    id: "pf-101",
-    code: "1.01",
-    group: "Receitas Pessoais",
-    name: "Salários & Remunerações",
-    type: "receita",
-    dreLine: "Receitas",
-    niche: "pessoal",
-  },
-  {
-    id: "pf-102",
-    code: "1.02",
-    group: "Receitas Pessoais",
-    name: "Pró-Labore & Retiradas",
-    type: "receita",
-    dreLine: "Receitas",
-    niche: "pessoal",
-  },
-  {
-    id: "pf-103",
-    code: "1.03",
-    group: "Receitas Pessoais",
-    name: "Rendimentos de Aplicações & Dividendos",
-    type: "receita",
-    dreLine: "Receitas",
-    niche: "pessoal",
-  },
-  {
-    id: "pf-201",
-    code: "2.01",
-    group: "Moradia & Casa",
-    name: "Aluguel & Condomínio",
-    type: "despesa",
-    dreLine: "Moradia",
-    niche: "pessoal",
-  },
-  {
-    id: "pf-202",
-    code: "2.02",
-    group: "Moradia & Casa",
-    name: "Energia Elétrica, Água & Gás",
-    type: "despesa",
-    dreLine: "Moradia",
-    niche: "pessoal",
-  },
-  {
-    id: "pf-203",
-    code: "2.03",
-    group: "Moradia & Casa",
-    name: "Internet Fixa & Telefonia",
-    type: "despesa",
-    dreLine: "Moradia",
-    niche: "pessoal",
-  },
-  {
-    id: "pf-301",
-    code: "3.01",
-    group: "Alimentação & Mercado",
-    name: "Supermercado Mensal",
-    type: "despesa",
-    dreLine: "Alimentação",
-    niche: "pessoal",
-  },
-  {
-    id: "pf-302",
-    code: "3.02",
-    group: "Alimentação & Mercado",
-    name: "Restaurantes & Refeições",
-    type: "despesa",
-    dreLine: "Alimentação",
-    niche: "pessoal",
-  },
-  {
-    id: "pf-401",
-    code: "4.01",
-    group: "Saúde & Cuidados",
-    name: "Farmácia & Medicamentos",
-    type: "despesa",
-    dreLine: "Saúde",
-    niche: "pessoal",
-  },
-  {
-    id: "pf-402",
-    code: "4.02",
-    group: "Saúde & Cuidados",
-    name: "Plano de Saúde & Consultas",
-    type: "despesa",
-    dreLine: "Saúde",
-    niche: "pessoal",
-  },
-  {
-    id: "pf-501",
-    code: "5.01",
-    group: "Transporte & Veículo",
-    name: "Combustível Veículo",
-    type: "despesa",
-    dreLine: "Transporte",
-    niche: "pessoal",
-  },
-  {
-    id: "pf-502",
-    code: "5.02",
-    group: "Transporte & Veículo",
-    name: "Manutenção & IPVA",
-    type: "despesa",
-    dreLine: "Transporte",
-    niche: "pessoal",
-  },
-  {
-    id: "pf-601",
-    code: "6.01",
-    group: "Educação & Lazer",
-    name: "Cursos, Graduação & Livros",
-    type: "despesa",
-    dreLine: "Educação",
-    niche: "pessoal",
-  },
-  {
-    id: "pf-602",
-    code: "6.02",
-    group: "Educação & Lazer",
-    name: "Lazer, Viagens & Entretenimento",
-    type: "despesa",
-    dreLine: "Lazer",
-    niche: "pessoal",
-  },
-
-  // AGRONEGÓCIO
-  {
-    id: "ag-101",
-    code: "1.01",
-    group: "Receitas Rurais",
-    name: "Venda de Soja / Milho",
-    type: "receita",
-    dreLine: "Receita Bruta",
-    niche: "agro",
-  },
-  {
-    id: "ag-102",
-    code: "1.02",
-    group: "Receitas Rurais",
-    name: "Venda de Pecuária / Gado",
-    type: "receita",
-    dreLine: "Receita Bruta",
-    niche: "agro",
-  },
-  {
-    id: "ag-201",
-    code: "2.01",
-    group: "Insumos & Lavoura",
-    name: "Sementes, Fertilizantes & Adubos",
-    type: "despesa",
-    dreLine: "Custos Agro",
-    niche: "agro",
-  },
-  {
-    id: "ag-202",
-    code: "2.02",
-    group: "Insumos & Lavoura",
-    name: "Defensivos Agrícolas",
-    type: "despesa",
-    dreLine: "Custos Agro",
-    niche: "agro",
-  },
-  {
-    id: "ag-203",
-    code: "2.03",
-    group: "Insumos & Lavoura",
-    name: "Combustível para Tratores/Maquinários",
-    type: "despesa",
-    dreLine: "Custos Agro",
-    niche: "agro",
-  },
-  {
-    id: "ag-204",
-    code: "2.04",
-    group: "Insumos & Lavoura",
-    name: "Arrendamento Rural Pago",
-    type: "despesa",
-    dreLine: "Custos Agro",
-    niche: "agro",
-  },
-
-  // PRESTAÇÃO DE SERVIÇOS & PME
-  {
-    id: "sv-101",
-    code: "1.01",
-    group: "Receitas de Serviços",
-    name: "Honorários de BPO / Consultoria",
-    type: "receita",
-    dreLine: "Receita Bruta",
-    niche: "servicos",
-  },
-  {
-    id: "sv-201",
-    code: "2.01",
-    group: "Despesas Operacionais",
-    name: "Softwares, SaaS & Licenças",
-    type: "despesa",
-    dreLine: "Despesas Administrativas",
-    niche: "servicos",
-  },
-  {
-    id: "sv-202",
-    code: "2.02",
-    group: "Despesas Operacionais",
-    name: "Impostos Simples Nacional / DAS",
-    type: "despesa",
-    dreLine: "Tributos",
-    niche: "servicos",
-  },
-];
-
 export function CategoriasPage() {
   const { client } = useActiveClient();
+  const { categories, addCategory } = useCadastros();
   const [search, setSearch] = useState("");
   const [filterType, setFilterType] = useState<"todos" | "receita" | "despesa">("todos");
   const [modalOpen, setModalOpen] = useState(false);
 
-  const filtered = useMemo(() => {
-    return allCategories.filter((c) => {
-      if (client.segment === "pessoal" && c.niche !== "pessoal" && c.niche !== "geral") return false;
-      if (client.segment === "agro" && c.niche !== "agro" && c.niche !== "geral") return false;
-      if (client.segment === "servicos" && c.niche !== "servicos" && c.niche !== "geral") return false;
+  // Form state - Nova Categoria
+  const [code, setCode] = useState("");
+  const [name, setName] = useState("");
+  const [group, setGroup] = useState("");
+  const [type, setType] = useState<Category["type"]>("despesa");
+  const [dreLine, setDreLine] = useState("");
 
+  const filtered = useMemo(() => {
+    return categories.filter((c) => {
       const matchText =
-        c.name.toLowerCase().includes(search.toLowerCase()) || c.group.toLowerCase().includes(search.toLowerCase());
+        c.name.toLowerCase().includes(search.toLowerCase()) ||
+        c.group.toLowerCase().includes(search.toLowerCase());
       const matchType = filterType === "todos" || c.type === filterType;
       return matchText && matchType;
     });
-  }, [client.segment, search, filterType]);
+  }, [categories, search, filterType]);
 
   const groups = useMemo(() => {
-    const map = new Map<string, BpoCategory[]>();
+    const map = new Map<string, Category[]>();
     filtered.forEach((c) => {
       if (!map.has(c.group)) map.set(c.group, []);
       map.get(c.group)!.push(c);
@@ -286,14 +74,113 @@ export function CategoriasPage() {
     return Array.from(map.entries());
   }, [filtered]);
 
+  const handleCreateCategory = () => {
+    if (name.trim().length < 2) {
+      toast.error("Informe o nome da categoria.");
+      return;
+    }
+    if (group.trim().length < 2) {
+      toast.error("Informe o grupo da categoria.");
+      return;
+    }
+    addCategory({
+      code: code.trim() || "9.00",
+      name: name.trim(),
+      type,
+      group: group.trim(),
+      parent: group.trim(),
+      dreLine: dreLine.trim() || group.trim(),
+      active: true,
+    });
+    toast.success("Categoria criada com sucesso!");
+    setCode("");
+    setName("");
+    setGroup("");
+    setDreLine("");
+    setType("despesa");
+    setModalOpen(false);
+  };
+
   return (
     <AppShell
       title="Plano de Contas Gerencial"
       subtitle={`Categorias personalizadas para o nicho: ${segments[client.segment]?.label} · Cliente: ${client.name}`}
       actions={
-        <Button onClick={() => setModalOpen(true)}>
-          <Plus className="size-4" /> Nova Categoria
-        </Button>
+        <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+          <DialogTrigger asChild>
+            <Button>
+              <Plus className="size-4" /> Nova Categoria
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Nova Categoria</DialogTitle>
+              <DialogDescription>
+                Adicione uma categoria ao plano de contas de {client.name}.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-4">
+              <div className="grid grid-cols-[1fr_2fr] gap-3">
+                <div className="grid gap-2">
+                  <Label htmlFor="cat-code">Código</Label>
+                  <Input
+                    id="cat-code"
+                    className="num"
+                    maxLength={10}
+                    placeholder="9.00"
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="cat-name">Nome</Label>
+                  <Input
+                    id="cat-name"
+                    maxLength={80}
+                    placeholder="Ex: Consultoria Especializada"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="cat-group">Grupo</Label>
+                <Input
+                  id="cat-group"
+                  maxLength={80}
+                  placeholder="Ex: Despesas Operacionais"
+                  value={group}
+                  onChange={(e) => setGroup(e.target.value)}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-2">
+                  <Label>Tipo</Label>
+                  <Select value={type} onValueChange={(v) => setType(v as Category["type"])}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="receita">Receita</SelectItem>
+                      <SelectItem value="despesa">Despesa</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="cat-dre">Linha DRE</Label>
+                  <Input
+                    id="cat-dre"
+                    maxLength={80}
+                    placeholder="Ex: Despesas Administrativas"
+                    value={dreLine}
+                    onChange={(e) => setDreLine(e.target.value)}
+                  />
+                </div>
+              </div>
+              <Button onClick={handleCreateCategory}>Salvar</Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       }
     >
       <div className="space-y-6">
@@ -350,7 +237,9 @@ export function CategoriasPage() {
                     className="flex items-center justify-between px-5 py-3 text-sm hover:bg-secondary/30 transition-colors"
                   >
                     <div className="flex items-center gap-3">
-                      <span className="num text-xs font-mono text-muted-foreground w-16">{cat.code}</span>
+                      <span className="num text-xs font-mono text-muted-foreground w-16">
+                        {cat.code}
+                      </span>
                       <span className="font-medium text-foreground">{cat.name}</span>
                     </div>
                     <div className="flex items-center gap-3">
@@ -368,6 +257,12 @@ export function CategoriasPage() {
               </div>
             </div>
           ))}
+
+          {groups.length === 0 && (
+            <div className="panel p-12 text-center text-xs text-muted-foreground">
+              Nenhuma categoria encontrada para {client.name}.
+            </div>
+          )}
         </div>
       </div>
     </AppShell>
