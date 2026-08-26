@@ -19,7 +19,7 @@
       {
         "name": "list_clients",
         "title": "Listar clientes",
-        "description": "Lista os clientes do BPO que o usuário conectado tem permissão para ver.",
+        "description": "Lista os clientes do BPO que o usuário conectado tem permissão para ver. Retorna o envelope padrão { ok, tool, data: { clients }, meta: { count } }.",
         "annotations": {
           "readOnlyHint": true,
           "idempotentHint": true,
@@ -28,14 +28,21 @@
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
-          "properties": {}
+          "properties": {
+            "limit": {
+              "description": "Máximo de registros a retornar (1-200, padrão 100).",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          }
         },
         "outputSchema": null
       },
       {
         "name": "list_obligations",
         "title": "Listar obrigações financeiras",
-        "description": "Lista obrigações financeiras (tributos, folha, fornecedores, taxas) com filtros opcionais por cliente, status e vencimento.",
+        "description": "Lista obrigações financeiras (tributos, folha, fornecedores, taxas) com filtros opcionais. Retorna o envelope padrão { ok, tool, data: { obligations }, meta }.",
         "annotations": {
           "readOnlyHint": true,
           "idempotentHint": true,
@@ -47,7 +54,9 @@
           "properties": {
             "clientId": {
               "description": "ID do cliente (ex.: fazenda-boa-vista).",
-              "type": "string"
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
             },
             "status": {
               "description": "Filtra pelo status da obrigação.",
@@ -59,9 +68,21 @@
                 "atrasado"
               ]
             },
+            "dueFrom": {
+              "description": "Vencimento mínimo (AAAA-MM-DD).",
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
             "dueBefore": {
-              "description": "Data limite de vencimento no formato AAAA-MM-DD.",
-              "type": "string"
+              "description": "Vencimento máximo (AAAA-MM-DD).",
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "limit": {
+              "description": "Máximo de registros a retornar (1-200, padrão 100).",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
             }
           }
         },
@@ -70,7 +91,7 @@
       {
         "name": "list_financial_entries",
         "title": "Listar lançamentos financeiros",
-        "description": "Lista lançamentos financeiros (contas a pagar e a receber) de um cliente, com filtros opcionais de tipo, status e conciliação.",
+        "description": "Lista lançamentos financeiros (contas a pagar e a receber) de um cliente. Retorna o envelope padrão { ok, tool, data: { entries }, meta }.",
         "annotations": {
           "readOnlyHint": true,
           "idempotentHint": true,
@@ -82,7 +103,9 @@
           "properties": {
             "clientId": {
               "type": "string",
-              "description": "ID do cliente."
+              "minLength": 1,
+              "maxLength": 120,
+              "description": "ID do cliente (obrigatório)."
             },
             "type": {
               "description": "Tipo do lançamento.",
@@ -93,12 +116,34 @@
               ]
             },
             "status": {
-              "description": "Status do lançamento, ex.: pendente, pago.",
-              "type": "string"
+              "description": "Status do lançamento.",
+              "type": "string",
+              "enum": [
+                "pendente",
+                "pago",
+                "atrasado",
+                "cancelado"
+              ]
             },
             "onlyUnreconciled": {
               "description": "Se verdadeiro, retorna só os não conciliados.",
               "type": "boolean"
+            },
+            "dueFrom": {
+              "description": "Vencimento mínimo (AAAA-MM-DD).",
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "dueBefore": {
+              "description": "Vencimento máximo (AAAA-MM-DD).",
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "limit": {
+              "description": "Máximo de registros a retornar (1-200, padrão 100).",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
             }
           },
           "required": [
@@ -110,10 +155,11 @@
       {
         "name": "create_obligation",
         "title": "Criar obrigação financeira",
-        "description": "Cria uma nova obrigação financeira para um cliente do BPO.",
+        "description": "Cria uma nova obrigação financeira para um cliente do BPO. Retorna o envelope padrão { ok, tool, data: { obligation } }.",
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": false,
+          "idempotentHint": false,
           "openWorldHint": false
         },
         "inputSchema": {
@@ -122,11 +168,14 @@
           "properties": {
             "clientId": {
               "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
               "description": "ID do cliente."
             },
             "title": {
               "type": "string",
-              "description": "Descrição da obrigação, ex.: DAS Simples Nacional."
+              "minLength": 3,
+              "maxLength": 200
             },
             "category": {
               "type": "string",
@@ -141,19 +190,23 @@
             },
             "competence": {
               "type": "string",
+              "pattern": "^\\d{4}-\\d{2}$",
               "description": "Competência no formato AAAA-MM."
             },
             "due": {
               "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "description": "Vencimento no formato AAAA-MM-DD."
             },
             "amount": {
               "type": "number",
+              "exclusiveMinimum": 0,
               "description": "Valor em reais."
             },
             "responsible": {
               "description": "Responsável pela obrigação.",
-              "type": "string"
+              "type": "string",
+              "maxLength": 120
             },
             "visibleToClient": {
               "description": "Se o cliente vê a obrigação no portal.",
