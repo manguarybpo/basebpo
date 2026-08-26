@@ -47,12 +47,26 @@ export const Route = createFileRoute("/auth")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
+  validateSearch: (search: Record<string, unknown>) => {
+    const raw = typeof search['next'] === "string" ? search['next'] : "";
+    // aceita apenas caminhos relativos da própria aplicação
+    return { next: raw.startsWith("/") && !raw.startsWith("//") ? raw : "" };
+  },
   component: AuthPage,
 });
 
 function AuthPage() {
   const navigate = useNavigate();
+  const { next } = Route.useSearch();
   const { session, loading } = useAuth();
+
+  const goToDestination = () => {
+    if (next) {
+      window.location.href = next;
+      return;
+    }
+    void navigate({ to: "/", replace: true });
+  };
   const [tab, setTab] = useState("entrar");
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState("");
@@ -61,8 +75,9 @@ function AuthPage() {
   const [requestSent, setRequestSent] = useState(false);
 
   useEffect(() => {
-    if (!loading && session) void navigate({ to: "/", replace: true });
-  }, [loading, session, navigate]);
+    if (!loading && session) goToDestination();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, session]);
 
   const signIn = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,7 +93,7 @@ function AuthPage() {
       return;
     }
     toast.success("Acesso autenticado com sucesso!");
-    void navigate({ to: "/", replace: true });
+    goToDestination();
   };
 
   const handleRequestAccess = async (e: React.FormEvent) => {
@@ -106,14 +121,14 @@ function AuthPage() {
 
   const google = async () => {
     const result = await lovable.auth.signInWithOAuth("google", {
-      redirect_uri: window.location.origin,
+      redirect_uri: next ? `${window.location.origin}${next}` : window.location.origin,
     });
     if (result.error) {
       toast.error("Não foi possível conectar com a conta Google.");
       return;
     }
     if (result.redirected) return;
-    void navigate({ to: "/", replace: true });
+    goToDestination();
   };
 
   const forgot = async () => {
