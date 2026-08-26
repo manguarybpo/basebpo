@@ -1,0 +1,19 @@
+services:
+  web:
+    image: oven/bun:1
+    working_dir: /app
+    volumes:
+      - ./:/app
+      - node_modules:/app/node_modules
+    # Install deps (respects bun.lock), then start the Vite/TanStack Start dev
+    # server with live reload. Bind 0.0.0.0:3000 so the preview proxy can reach it.
+    command: sh -c "bun install && bun run dev -- --port 3000 --host 0.0.0.0"
+    ports:
+      - "3000:3000"
+    env_file:
+      - ./.env
+    environment:
+      - BASE44_PUBLIC_HOST_SUFFIX=${BASE44_PUBLIC_HOST_SUFFIX}
+
+volumes:
+  node_modules:
