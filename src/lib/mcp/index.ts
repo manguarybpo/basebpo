@@ -18,5 +18,7 @@ export default defineMcp({
     issuer: `https://${projectRef}.supabase.co/auth/v1`,
     acceptedAudiences: "authenticated",
   }),
-  tools: [listClients, listObligations, listEntries, createObligation],
+  tools: [listClients, listObligations, listEntries, createObligation] as unknown as Parameters<
+    typeof defineMcp
+  >[0]["tools"],
 });

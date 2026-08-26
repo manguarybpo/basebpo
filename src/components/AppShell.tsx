@@ -150,7 +150,7 @@ export function AppShell({
   });
 
   useEffect(() => {
-    if (!authLoading && !session) void navigate({ to: "/auth", replace: true });
+    if (!authLoading && !session) void navigate({ to: "/auth", search: { next: "" }, replace: true });
   }, [authLoading, session, navigate]);
 
   const pathname = useRouterState({ select: (st) => st.location.pathname });
