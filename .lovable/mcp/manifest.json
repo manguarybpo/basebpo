@@ -1,0 +1,176 @@
+{
+  "version": 1,
+  "sdk_version": "0.28.0",
+  "path": "/mcp",
+  "auth": {
+    "type": "oauth",
+    "issuer": "https://otiwkjslfhlbfbtylgvz.supabase.co/auth/v1",
+    "accepted_audiences": [
+      "authenticated"
+    ]
+  },
+  "mcp": {
+    "server": {
+      "name": "agroflow-pro",
+      "version": "0.1.0",
+      "title": "AgroFlow Pro"
+    },
+    "tools": [
+      {
+        "name": "list_clients",
+        "title": "Listar clientes",
+        "description": "Lista os clientes do BPO que o usuário conectado tem permissão para ver.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {}
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "list_obligations",
+        "title": "Listar obrigações financeiras",
+        "description": "Lista obrigações financeiras (tributos, folha, fornecedores, taxas) com filtros opcionais por cliente, status e vencimento.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "clientId": {
+              "description": "ID do cliente (ex.: fazenda-boa-vista).",
+              "type": "string"
+            },
+            "status": {
+              "description": "Filtra pelo status da obrigação.",
+              "type": "string",
+              "enum": [
+                "pendente",
+                "aprovado",
+                "pago",
+                "atrasado"
+              ]
+            },
+            "dueBefore": {
+              "description": "Data limite de vencimento no formato AAAA-MM-DD.",
+              "type": "string"
+            }
+          }
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "list_financial_entries",
+        "title": "Listar lançamentos financeiros",
+        "description": "Lista lançamentos financeiros (contas a pagar e a receber) de um cliente, com filtros opcionais de tipo, status e conciliação.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "clientId": {
+              "type": "string",
+              "description": "ID do cliente."
+            },
+            "type": {
+              "description": "Tipo do lançamento.",
+              "type": "string",
+              "enum": [
+                "pagar",
+                "receber"
+              ]
+            },
+            "status": {
+              "description": "Status do lançamento, ex.: pendente, pago.",
+              "type": "string"
+            },
+            "onlyUnreconciled": {
+              "description": "Se verdadeiro, retorna só os não conciliados.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "clientId"
+          ]
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "create_obligation",
+        "title": "Criar obrigação financeira",
+        "description": "Cria uma nova obrigação financeira para um cliente do BPO.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "clientId": {
+              "type": "string",
+              "description": "ID do cliente."
+            },
+            "title": {
+              "type": "string",
+              "description": "Descrição da obrigação, ex.: DAS Simples Nacional."
+            },
+            "category": {
+              "type": "string",
+              "enum": [
+                "Tributo",
+                "Folha",
+                "Fornecedor",
+                "Financiamento",
+                "Taxa"
+              ],
+              "description": "Categoria da obrigação."
+            },
+            "competence": {
+              "type": "string",
+              "description": "Competência no formato AAAA-MM."
+            },
+            "due": {
+              "type": "string",
+              "description": "Vencimento no formato AAAA-MM-DD."
+            },
+            "amount": {
+              "type": "number",
+              "description": "Valor em reais."
+            },
+            "responsible": {
+              "description": "Responsável pela obrigação.",
+              "type": "string"
+            },
+            "visibleToClient": {
+              "description": "Se o cliente vê a obrigação no portal.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "clientId",
+            "title",
+            "category",
+            "competence",
+            "due",
+            "amount"
+          ]
+        },
+        "outputSchema": null
+      }
+    ]
+  }
+}
