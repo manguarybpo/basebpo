@@ -15,5 +15,13 @@ export default defineConfig({
   },
   vite: {
     plugins: [mcpPlugin()],
+    server: {
+      // Base44's docker-compose.base44.yml only publishes port 3000 and
+      // runs `bun run dev` with no --port/--host flags, so the port/host
+      // has to be pinned here instead of relying on CLI args.
+      host: true,
+      port: 3000,
+      allowedHosts: true,
+    },
   },
 });
