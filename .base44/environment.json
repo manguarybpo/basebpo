@@ -1,0 +1,12 @@
+{
+  "previewPort": 3000,
+  "healthPath": "/",
+  "startCommand": "docker compose -f docker-compose.base44.yml up -d",
+  "secrets": [
+    {
+      "name": "SUPABASE_SERVICE_ROLE_KEY",
+      "description": "Supabase service role key (private) — only needed for server-side admin operations. The app boots and renders without it using the publishable key in .env.base44-defaults.",
+      "requiredAtBoot": false
+    }
+  ]
+}
